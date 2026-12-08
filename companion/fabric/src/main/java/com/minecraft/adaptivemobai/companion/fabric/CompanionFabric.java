@@ -29,7 +29,9 @@ public final class CompanionFabric implements ClientModInitializer {
                 });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             CompanionClient.tick();
-            while (key.consumeClick()) CompanionClient.open();
+            while (key.consumeClick()) {
+                if (client.level != null && client.screen == null) CompanionClient.open();
+            }
         });
         HudRenderCallback.EVENT.register((graphics, tickDelta) -> CompanionClient.render(graphics));
     }

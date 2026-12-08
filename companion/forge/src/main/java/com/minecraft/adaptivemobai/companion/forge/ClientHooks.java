@@ -89,7 +89,9 @@ final class ClientHooks {
             announcedConnection = null;
             if (connection != null && announce != null && announce.test(connection)) announcedConnection = connection;
         }
-        while (KEY.consumeClick()) CompanionClient.open();
+        while (KEY.consumeClick()) {
+            if (Minecraft.getInstance().level != null && Minecraft.getInstance().screen == null) CompanionClient.open();
+        }
     }
 
     private static void render(RenderGuiOverlayEvent.Post event) {

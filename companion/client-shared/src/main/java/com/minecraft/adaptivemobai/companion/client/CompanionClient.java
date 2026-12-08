@@ -7,6 +7,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
@@ -22,6 +23,7 @@ public final class CompanionClient {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static State state;
     private static ClientPacketListener connection;
+    private static ClientLevel level;
     private static int age;
     private static boolean questHud = true;
     private static boolean tierHud = true;
@@ -45,6 +47,7 @@ public final class CompanionClient {
                 throw new IllegalArgumentException("Invalid companion snapshot");
             }
             connection = Minecraft.getInstance().getConnection();
+            level = Minecraft.getInstance().level;
             state = new State(target, kills, required, reward, mobId, tier);
             age = 0;
         } finally {
@@ -55,9 +58,10 @@ public final class CompanionClient {
     public static void tick() {
         Minecraft mc = Minecraft.getInstance();
         if (!loaded) load();
-        if (mc.level == null || mc.getConnection() != connection) {
+        if (mc.level == null || mc.level != level || mc.getConnection() != connection) {
             state = null;
             connection = mc.getConnection();
+            level = mc.level;
             age = 0;
         } else if (state != null && ++age > 100) {
             state = null;
@@ -116,7 +120,9 @@ public final class CompanionClient {
             }
         } catch (IOException e) {
             LOGGER.error("Cannot save companion settings to {}", path, e);
-            Minecraft.getInstance().player.displayClientMessage(Component.literal("Could not save companion settings; see log."), false);
+            if (Minecraft.getInstance().player != null) {
+                Minecraft.getInstance().player.displayClientMessage(Component.literal("Could not save companion settings; see log."), false);
+            }
         }
     }
 

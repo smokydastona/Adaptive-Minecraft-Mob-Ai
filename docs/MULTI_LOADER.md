@@ -58,7 +58,7 @@ The versioned, optional server-to-client channel sends the player's own quest
 and the tier, if assigned, of a mob within six blocks under the player's
 server-side line of sight. It sends once per second only when the remote
 connection advertises the channel; Forge also requires an explicit companion
-subscription. The client clears state on disconnect and
+subscription. The client clears state on disconnect or world change and
 expires stale data. Forge's main mod also advertises the channel when installed
 on the client; the companion reuses it there to avoid duplicate registration.
 Runtime compatibility, disconnect behavior and HUD parity still require
