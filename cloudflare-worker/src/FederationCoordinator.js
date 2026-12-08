@@ -14,6 +14,18 @@
 import { GitHubLogger } from './GitHubLogger.js';
 import { readUpload } from './uploadValidation.js';
 
+const MAX_INCREMENTAL_UPLOADS = 64;
+
+function uploadFingerprint(data) {
+  const serialized = JSON.stringify({ timestamp: data.timestamp, tactics: data.tactics });
+  let hash = 2166136261;
+  for (let i = 0; i < serialized.length; i++) {
+    hash ^= serialized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${serialized.length}:${hash >>> 0}`;
+}
+
 export class FederationCoordinator {
   constructor(state, env) {
     this.state = state;
@@ -498,12 +510,60 @@ export class FederationCoordinator {
     const contributorKey = `${serverId}:${mobType}`;
     const existingModel = this.models.get(contributorKey);
     if (existingModel && existingModel.round === this.currentRound) {
+      const existingActions = Object.keys(existingModel.tactics || {});
+      const incomingActions = Object.keys(tactics);
+      const fingerprint = uploadFingerprint(data);
+      const isIncrementalLegacyUpload =
+        incomingActions.length === 1 &&
+        (existingModel.incrementalUploads === undefined
+          ? existingActions.length === 1
+          : existingModel.incrementalUploads > 0);
+
+      if (!isIncrementalLegacyUpload) {
+        return this.duplicateUploadResponse();
+      }
+
+      if (data.timestamp !== undefined &&
+          existingModel.recentUploadFingerprints?.includes(fingerprint)) {
+        return this.duplicateUploadResponse();
+      }
+
+      const mergedTactics = this.mergeIncrementalTactics(existingModel.tactics, tactics);
+      if (!mergedTactics || (existingModel.incrementalUploads || 1) >= MAX_INCREMENTAL_UPLOADS) {
+        return new Response(JSON.stringify({
+          error: 'Incremental upload limit reached for this round',
+          round: this.currentRound,
+          nextRound: this.currentRound + 1
+        }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      this.models.set(contributorKey, {
+        ...existingModel,
+        tactics: mergedTactics,
+        timestamp: Date.now(),
+        incrementalUploads: (existingModel.incrementalUploads || 1) + 1,
+        recentUploadFingerprints: data.timestamp === undefined
+          ? existingModel.recentUploadFingerprints || []
+          : [...(existingModel.recentUploadFingerprints || []), fingerprint].slice(-MAX_INCREMENTAL_UPLOADS)
+      });
+
+      const contributor = this.contributors.get(contributorKey);
+      if (contributor) {
+        contributor.lastUpload = Date.now();
+        contributor.uploadCount++;
+      }
+      await this.persistState();
       return new Response(JSON.stringify({
-        error: 'Already contributed to this round',
+        success: true,
         round: this.currentRound,
-        nextRound: this.currentRound + 1
+        contributors: this.contributors.size,
+        modelsInRound: this.models.size,
+        incremental: true
       }), {
-        status: 409,
+        status: 200,
         headers: { 'Content-Type': 'application/json' }
       });
     }
@@ -528,7 +588,9 @@ export class FederationCoordinator {
       this.models.set(contributorKey, {
         tactics,
         timestamp: Date.now(),
-        round: this.currentRound
+        round: this.currentRound,
+        incrementalUploads: Object.keys(tactics).length === 1 ? 1 : 0,
+        recentUploadFingerprints: data.timestamp === undefined ? [] : [uploadFingerprint(data)]
       });
 
       await this.persistState();
@@ -580,7 +642,9 @@ export class FederationCoordinator {
     this.models.set(contributorKey, {
       tactics,
       timestamp: Date.now(),
-      round: this.currentRound
+      round: this.currentRound,
+      incrementalUploads: Object.keys(tactics).length === 1 ? 1 : 0,
+      recentUploadFingerprints: data.timestamp === undefined ? [] : [uploadFingerprint(data)]
     });
 
     await this.persistState();
@@ -616,6 +680,51 @@ export class FederationCoordinator {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
+  }
+
+  duplicateUploadResponse() {
+    return new Response(JSON.stringify({
+      error: 'Already contributed to this round',
+      round: this.currentRound,
+      nextRound: this.currentRound + 1
+    }), {
+      status: 409,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  mergeIncrementalTactics(existingTactics, incomingTactics) {
+    const merged = { ...existingTactics };
+    for (const [action, incoming] of Object.entries(incomingTactics)) {
+      const existing = merged[action];
+      if (!existing) {
+        if (Object.keys(merged).length >= 64) return null;
+        merged[action] = incoming;
+        continue;
+      }
+
+      const count = existing.count + incoming.count;
+      if (count > 1_000_000) return null;
+      const totalReward =
+        (existing.totalReward ?? existing.avgReward * existing.count) +
+        (incoming.totalReward ?? incoming.avgReward * incoming.count);
+      const successCount =
+        (existing.successCount ?? Math.round((existing.successRate ?? 0) * existing.count)) +
+        (incoming.successCount ?? Math.round((incoming.successRate ?? 0) * incoming.count));
+      const avgReward = totalReward / count;
+      merged[action] = {
+        count,
+        avgReward,
+        totalReward,
+        successCount,
+        failureCount: count - successCount,
+        successRate: successCount / count,
+        weightedAvgReward: avgReward,
+        momentum: 0,
+        lastUpdate: Math.max(existing.lastUpdate || 0, incoming.lastUpdate || 0)
+      };
+    }
+    return merged;
   }
 
   /**

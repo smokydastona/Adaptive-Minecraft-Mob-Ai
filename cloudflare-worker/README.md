@@ -65,11 +65,13 @@ cloudApiEndpoint = "https://YOUR_WORKER_SUBDOMAIN.workers.dev"
 - `npm test` runs Worker upload-path tests with mocked Durable Object storage.
 
 The model upload endpoint limits bodies to 64 KiB and 64 actions, counts to
-one million, and average rewards to -100 through 100. It validates version 1
-tactic data and rejects duplicate submissions within a round, including
-bootstrap uploads. It rejects unknown fields and malformed identifiers;
-servers producing larger rewards or incompatible payloads receive an error.
-Namespaced modded mob identifiers are retained during aggregation.
+one million, and average rewards to -100 through 100. The current version 1
+format and the original single-tactic format (which omits optional version and
+aggregation metadata) are supported. Single-tactic uploads are accumulated for
+the same server and mob during a round, with a limit of 64 uploads; identical
+timestamped retries and repeated batched uploads are rejected. Unknown fields,
+malformed identifiers, and out-of-bounds values are rejected. Namespaced modded
+mob identifiers are retained during aggregation.
 This does not authenticate contributors or prevent identity spoofing, poisoned
 valid-looking data, or abuse of other endpoints. Configure Cloudflare rate
 limits and access controls before relying on a public deployment. Existing
