@@ -183,7 +183,7 @@ cd Adaptive-Minecraft-Mob-Ai
 ### Contributing
 See [.github/copilot-instructions.md](.github/copilot-instructions.md) for architecture and workflow.
 
-Forge and Fabric remain independent builds to preserve their loader-specific behavior. Mob-hunt quest commands are available on both; the melee path-refresh change currently applies to Forge only. Loader-neutral changes should be considered for both implementations; see [MULTI_LOADER.md](docs/MULTI_LOADER.md).
+**Forge/Fabric feature parity is required** for changes, including matching companion features, with documented, maintainer-approved loader limitations. Existing gaps remain, including the Forge-only melee path refresh; see [MULTI_LOADER.md](docs/MULTI_LOADER.md).
 
 ---
 

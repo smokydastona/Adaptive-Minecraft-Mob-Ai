@@ -46,9 +46,15 @@ The imported Fabric locales were byte-identical to the root locales, so they now
 
 ## Maintaining behavior
 
-This consolidation preserves the existing implementations rather than rewriting the port. It does not promise identical features. Mob-hunt quests are available on both loaders, while the recent melee path-refresh change remains Forge-only. Forge-only integrations, including Epic Fight, must not be advertised as Fabric features without an implemented and tested port.
+**Forge/Fabric feature parity is a repository-wide requirement**, not a best-effort goal. Implement applicable features, behavior changes, bug fixes, commands, settings, and client companion functionality for both loaders in the same change. Match observable behavior, defaults, persistence, error handling, and relevant edge cases; use loader-specific APIs internally as needed. Publish matching versions together.
 
-For loader-independent AI, ML, or protocol changes, inspect both source trees and apply the change to both where appropriate. For lifecycle, registry, configuration, and event changes, use each loader's APIs. Never add Forge dependencies to the Fabric build or Fabric dependencies to the Forge build.
+Before merging, contributors must inspect both implementations, exercise corresponding behavior on both loaders, and add or update focused tests for both where feasible. Record the evidence and any unverified behavior in the pull request. Both builds passing is required but does not by itself prove behavioral parity.
+
+An exception is allowed only when a loader, Minecraft version, or optional integration makes equivalent behavior unavailable or impractical. Document the constraint, user-visible difference, affected versions, and any workaround here, and obtain maintainer approval before merging. Do not silently ship a feature for only one loader. Track unresolved gaps and remove their entries when parity is implemented and verified.
+
+**Known pre-policy gaps:** the melee path-refresh change exists only on Forge. Epic Fight integration is Forge-only; availability and an equivalent integration on Fabric have not been established. These gaps are not grandfathered in: resolve them or document and obtain approval for an exception before a release claiming parity. Mob-hunt quest commands are present on both loaders, but matching runtime behavior still needs verification.
+
+For lifecycle, registry, configuration, and event changes, use each loader's APIs. Never add Forge dependencies to the Fabric build or Fabric dependencies to the Forge build.
 
 Maintain the backend only in `cloudflare-worker/`. There is no nested backend copy or cross-repository sync workflow. Use the root issue tracker and identify the affected loader, Minecraft version, and mod version.
 

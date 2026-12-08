@@ -4,9 +4,11 @@
 
 - Forge stays in the root `src/` project; Fabric lives in the independent `fabric/` project.
 - Both builds use root `gradle.properties` for the mod version and root `src/main/resources/assets/` for assets/translations.
-- Keep loader dependencies and lifecycle APIs isolated. Inspect both source trees when changing loader-independent behavior; do not assume feature parity.
+- **Feature parity is required:** implement and validate every applicable feature, behavior change, bug fix, configuration option, command, and companion feature for both loaders in the same change. A successful build alone does not establish parity.
+- Inspect both source trees and compare user-visible behavior and relevant edge cases. Keep loader dependencies and lifecycle APIs isolated; implementation details may differ.
+- Loader-specific limitations are exceptions, not an opt-out: document the constraint and affected behavior in `docs/MULTI_LOADER.md`, and obtain maintainer approval before merging. Track existing gaps until resolved.
 - Maintain the Cloudflare Worker, documentation, and workflows only at the repository root.
-- Validate both loaders through GitHub Actions, never local Gradle builds. The root build workflows compile both and publish separate artifacts.
+- Validate both loaders through GitHub Actions, never local Gradle builds. Add or update behavioral tests for both implementations where feasible; report any verification that cannot be automated. The root build workflows compile both and publish separate artifacts.
 - See `docs/MULTI_LOADER.md` for migration provenance and maintenance details.
 
 ## Workflow After Every Code Change
