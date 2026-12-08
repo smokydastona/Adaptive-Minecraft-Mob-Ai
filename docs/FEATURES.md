@@ -28,6 +28,7 @@ Mobs use a Double DQN neural network to learn optimal combat tactics:
 - Neural network predicts best action from 10 possible tactics
 - Successful tactics are reinforced through reinforcement learning
 - Models auto-save every 10 minutes and sync to Cloudflare (optional)
+- Combat paths are refreshed at a bounded interval instead of recalculated every tick
 
 ---
 
@@ -163,13 +164,17 @@ dialogueRandomness = 0.3           # 0.0=Predictable, 1.0=Random
 
 ## 🎮 In-Game Commands
 
-**Requires OP level 2:**
-
 ```
 /amai info       - Show mod status and features
 /amai stats      - View ML statistics and learning progress
 /amai compat     - Check mod compatibility
+/amai quest generate - Generate a per-player mob-hunt quest
+/amai quest status   - View kill progress and XP reward
+/amai quest claim    - Claim XP after completing the quest
+/amai quest abandon  - Discard the active quest
 ```
+
+Quest progress is saved per player in `config/adaptivemobai-quests.json`. Each generated quest targets one hostile mob type, requires 3-10 kills, and awards 35-70 XP. Only kills credited to the player count; completing a quest requires an explicit `/amai quest claim`.
 
 ---
 

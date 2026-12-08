@@ -106,6 +106,16 @@ Villagers track their mood:
 
 ## 🎯 Commands
 
+### Mob-Hunt Quests
+Generate one active quest, track player-attributed kills, and claim its XP reward:
+```
+/amai quest generate
+/amai quest status
+/amai quest claim
+/amai quest abandon
+```
+Quest progress persists per player in `config/adaptivemobai-quests.json`. Quests target a hostile mob and award XP when explicitly claimed after completion.
+
 ### Test Dialogue Generation
 ```
 /amai test dialogue <type>

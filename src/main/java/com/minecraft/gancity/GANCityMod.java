@@ -1,6 +1,7 @@
 package com.minecraft.gancity;
 
 import com.minecraft.gancity.ai.MobBehaviorAI;
+import com.minecraft.gancity.ai.ProceduralQuestService;
 import com.minecraft.gancity.ai.VillagerDialogueAI;
 import com.minecraft.gancity.client.config.AdaptiveMobAiConfigScreen;
 import com.minecraft.gancity.command.GANCityCommand;
@@ -21,6 +22,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.TickEvent;
@@ -213,6 +215,7 @@ public class GANCityMod {
             PlayerMobLoadoutStore.ensureFileExists();
             ModdedMobTacticMappingStore.ensureFileExists();
             PerMobAiDefaultsStore.ensureFileExists();
+            ProceduralQuestService.ensureFileExists();
         } catch (Exception e) {
             LOGGER.warn("Failed to ensure default config files exist: {}", e.toString());
         }
@@ -853,6 +856,23 @@ public class GANCityMod {
     public void onRegisterCommands(RegisterCommandsEvent event) {
         GANCityCommand.register(event.getDispatcher());
         LOGGER.info("MCA AI Enhanced - Commands registered");
+    }
+
+    @SubscribeEvent
+    public void onLivingDeath(LivingDeathEvent event) {
+        if (event.getEntity().level().isClientSide()) {
+            return;
+        }
+        if (!(event.getSource().getEntity() instanceof net.minecraft.world.entity.player.Player player)) {
+            return;
+        }
+
+        ResourceLocation entityId = ForgeRegistries.ENTITY_TYPES.getKey(event.getEntity().getType());
+        if (entityId != null && ProceduralQuestService.recordKill(player.getUUID(), entityId.toString())) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                "Quest complete! Use /amai quest claim to collect your XP reward."
+            ));
+        }
     }
 
     public static MobBehaviorAI getMobBehaviorAI() {

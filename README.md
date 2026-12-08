@@ -50,6 +50,7 @@ That's it. Mobs adapt to player tactics and optionally share knowledge globally.
 /amai compat            # Compatibility report for optional mods
 /amai test dialogue <type>
 /amai loadout ...       # Per-player mob loadout controls
+/amai quest ...         # Generate, track, claim, or abandon a mob-hunt quest
 ```
 
 ### 🔌 Mod Compatibility
@@ -156,6 +157,7 @@ See [docs/PERFORMANCE_AND_SAFEGUARDS.md](docs/PERFORMANCE_AND_SAFEGUARDS.md) for
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Code structure and design |
 | [MOD_COMPATIBILITY.md](docs/MOD_COMPATIBILITY.md) | Other mod integrations |
 | [SUPPORTED_MOBS.md](docs/SUPPORTED_MOBS.md) | Full mob type list |
+| [RESEARCH_SOURCES.md](docs/RESEARCH_SOURCES.md) | Source ecosystem and repeatable research workflow |
 
 ---
 

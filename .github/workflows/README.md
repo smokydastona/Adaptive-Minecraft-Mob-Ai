@@ -12,6 +12,7 @@ This directory contains automated workflows for building and releasing the mod.
 - Manual workflow dispatch
 
 **Actions:**
+- Runs the standard-library Python tests for the research discovery tool
 - Builds the mod with automatic versioning
 - For tagged releases (e.g., `v1.2.3`): Uses the tag as version
 - For regular commits: Uses `1.0.0-build.N` format
@@ -33,6 +34,7 @@ git push origin v1.0.0
 - Manual workflow dispatch
 
 **Actions:**
+- Runs the standard-library Python tests for the research discovery tool
 - Builds development versions
 - Version format: `1.0.0-dev.BRANCH.BUILD_NUMBER`
 - Uploads artifacts (retained for 30 days)
@@ -49,6 +51,7 @@ git push origin feature/new-ai
 - Pull requests to `main`, `dev`, or `develop` branches
 
 **Actions:**
+- Runs the standard-library Python tests for the research discovery tool
 - Runs Gradle checks
 - Test builds the mod
 - Comments on PR with build status
