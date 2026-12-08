@@ -225,6 +225,7 @@ public class EnhancedMeleeGoal extends Goal {
             if (previousAction != null && !previousAction.equals(currentAction)) {
                 double reward = calculateActionReward();
                 behaviorAI.trackActionInSequence(mobId, previousAction, reward);
+                behaviorAI.recordPerActionOutcome(mobType, previousAction, reward, mob);
             }
         }
         } catch (Exception e) {

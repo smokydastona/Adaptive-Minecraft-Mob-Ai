@@ -8,6 +8,7 @@ import com.minecraft.gancity.ml.*;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
@@ -2719,6 +2720,21 @@ public class MobBehaviorAI {
         List<ActionRecord> sequence = activeSequences.get(mobId);
         if (sequence != null && sequence.size() < MAX_SEQUENCE_LENGTH) {
             sequence.add(new ActionRecord(action, reward));
+        }
+    }
+
+    public void recordPerActionOutcome(String mobType, String action, double reward, Mob mobEntity) {
+        if (!learningEnabled || federatedLearning == null || !federatedLearning.isEnabled()) return;
+        if (mobType == null || mobType.isEmpty() || action == null || action.isEmpty()) return;
+
+        String normalizedMobType = getFamilyBase(mobType.toLowerCase());
+        float value = (float) reward;
+        if (!Float.isFinite(value)) return;
+
+        boolean success = value > 0.0f;
+        federatedLearning.recordCombatOutcome(normalizedMobType, action, value, success);
+        if (tierSystemEnabled && success) {
+            recordCombatExperience(normalizedMobType, true);
         }
     }
 

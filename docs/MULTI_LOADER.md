@@ -52,7 +52,11 @@ Before merging, contributors must inspect both implementations, exercise corresp
 
 An exception is allowed only when a loader, Minecraft version, or optional integration makes equivalent behavior unavailable or impractical. Document the constraint, user-visible difference, affected versions, and any workaround here, and obtain maintainer approval before merging. Do not silently ship a feature for only one loader. Track unresolved gaps and remove their entries when parity is implemented and verified.
 
-**Known pre-policy gaps:** the melee path-refresh change exists only on Forge. Epic Fight integration is Forge-only; availability and an equivalent integration on Fabric have not been established. These gaps are not grandfathered in: resolve them or document and obtain approval for an exception before a release claiming parity. Mob-hunt quest commands are present on both loaders, but matching runtime behavior still needs verification.
+Retain integrations with loader-specific optional mods. When an equivalent alternative exists on the other loader, support that alternative where feasible; otherwise document the limitation. This exception policy was approved by the maintainer.
+
+**Approved limitation:** Epic Fight's [Minecraft 1.20.1 release](https://modrinth.com/mod/epic-fight/version/20.14.12-mc1.20.1-forge) supports Forge. Forge can use its combat-mode, stamina, and charging signals; Fabric cannot use that Forge-only API. No equivalent Fabric integration has been verified. Fabric continues using normal equipment and combat heuristics; investigate comparable Fabric mods before implementing an alternative.
+
+Melee path-refresh throttling, ranged-weapon handoff, and per-action federation signals are now implemented on both loaders, but equivalent in-game behavior has not yet been verified. Mob-hunt quest commands are present on both loaders, but matching runtime behavior still needs verification. Other differences between the independently maintained implementations have not yet been fully audited.
 
 For lifecycle, registry, configuration, and event changes, use each loader's APIs. Never add Forge dependencies to the Fabric build or Fabric dependencies to the Forge build.
 

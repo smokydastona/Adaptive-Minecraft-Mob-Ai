@@ -67,8 +67,10 @@ Player with Rings of Protection + Strength Charm:
 ---
 
 ### ⚔️ Epic Fight
-**Status**: ✓ Supported (Basic integration)  
+**Status**: ✓ Supported on Forge (basic integration); unavailable on Fabric 1.20.1
 **Download**: [CurseForge](https://www.curseforge.com/minecraft/mc-mods/epic-fight-mod)
+
+The available 1.20.1 Epic Fight release targets Forge. Fabric uses the normal combat heuristics instead; no equivalent Fabric integration has been verified.
 
 **Current Features (Implemented)**:
 - Detects Epic Fight mode (server-side)

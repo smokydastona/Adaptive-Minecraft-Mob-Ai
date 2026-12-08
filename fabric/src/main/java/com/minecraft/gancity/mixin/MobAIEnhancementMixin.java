@@ -13,6 +13,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.*;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -214,6 +218,15 @@ public abstract class MobAIEnhancementMixin {
         }
     }
 
+    private static boolean isHoldingSupportedRangedWeapon(Mob mob) {
+        ItemStack main = mob.getMainHandItem();
+        return main.getItem() instanceof BowItem
+            || main.getItem() instanceof CrossbowItem
+            || main.is(Items.BOW)
+            || main.is(Items.CROSSBOW)
+            || main.is(Items.TRIDENT);
+    }
+
     /**
      * AI-Enhanced Melee Attack Goal
      * Uses machine learning to select attack patterns
@@ -236,8 +249,10 @@ public abstract class MobAIEnhancementMixin {
         private float initialMobHealth;
         private float initialTargetHealth;
         private int combatTicks = 0;
+        private int nextNavigationUpdateTick;
 
         private static final int AI_UPDATE_INTERVAL = 20; // AI updates every 20 ticks (1 second)
+        private static final int PATH_RECALC_INTERVAL_TICKS = 10;
 
         public AIEnhancedMeleeGoal(Mob mob, double speedModifier, boolean followEvenIfNotSeen,
                                    boolean enableEnvironmental, boolean isVillager) {
@@ -287,6 +302,9 @@ public abstract class MobAIEnhancementMixin {
 
         @Override
         public boolean canUse() {
+            if (isHoldingSupportedRangedWeapon(this.mob)) {
+                return false;
+            }
             LivingEntity target = this.mob.getTarget();
             if (target == null) {
                 return false;
@@ -300,6 +318,9 @@ public abstract class MobAIEnhancementMixin {
 
         @Override
         public boolean canContinueToUse() {
+            if (isHoldingSupportedRangedWeapon(this.mob)) {
+                return false;
+            }
             LivingEntity target = this.mob.getTarget();
             if (target == null) {
                 return false;
@@ -314,7 +335,8 @@ public abstract class MobAIEnhancementMixin {
 
         @Override
         public void start() {
-            this.mob.getNavigation().moveTo(this.target, this.speedModifier);
+            this.nextNavigationUpdateTick = this.mob.tickCount;
+            navigateTo(this.target, this.speedModifier);
             this.ticksUntilNextAction = 0;
             this.ticksUntilNextAIUpdate = AI_UPDATE_INTERVAL;
             this.combatTicks = 0;
@@ -377,6 +399,7 @@ public abstract class MobAIEnhancementMixin {
 
             this.target = null;
             this.mob.getNavigation().stop();
+            this.nextNavigationUpdateTick = this.mob.tickCount;
             this.combatTicks = 0;
         }
 
@@ -521,11 +544,20 @@ public abstract class MobAIEnhancementMixin {
 
                 // Track action in sequence (calculate reward based on health changes)
                 if (previousAction != null && !previousAction.equals(currentAction)) {
+                    nextNavigationUpdateTick = mob.tickCount;
                     double reward = calculateActionReward();
                     java.lang.reflect.Method trackMethod = behaviorAI.getClass().getMethod(
                         "trackActionInSequence", String.class, String.class, double.class
                     );
                     trackMethod.invoke(behaviorAI, mobId, previousAction, reward);
+                    try {
+                        java.lang.reflect.Method perAction = behaviorAI.getClass().getMethod(
+                            "recordPerActionOutcome", String.class, String.class, double.class, Mob.class
+                        );
+                        perAction.invoke(behaviorAI, mobType, previousAction, reward, mob);
+                    } catch (ReflectiveOperationException e) {
+                        GANCityMod.LOGGER.warn("Could not record per-action outcome for {}: {}", mobType, e.toString());
+                    }
                 }
             } catch (Exception e) {
                 // Silently fail - use default action
@@ -561,9 +593,26 @@ public abstract class MobAIEnhancementMixin {
             return reward;
         }
 
-        /**
-         * Execute the selected action
-         */
+        private boolean shouldRefreshPath() {
+            if (mob.tickCount < nextNavigationUpdateTick) {
+                return false;
+            }
+            nextNavigationUpdateTick = mob.tickCount + PATH_RECALC_INTERVAL_TICKS;
+            return true;
+        }
+
+        private void navigateTo(LivingEntity destination, double speed) {
+            if (destination != null && destination.isAlive() && shouldRefreshPath()) {
+                mob.getNavigation().moveTo(destination, speed);
+            }
+        }
+
+        private void navigateTo(double x, double y, double z, double speed) {
+            if (shouldRefreshPath()) {
+                mob.getNavigation().moveTo(x, y, z, speed);
+            }
+        }
+
         private void executeAction() {
             if (target == null) return;
 
@@ -573,7 +622,7 @@ public abstract class MobAIEnhancementMixin {
             switch (currentAction) {
                 case "straight_charge":
                     // Direct charge at target
-                    mob.getNavigation().moveTo(target, baseSpeed * 1.2);
+                    navigateTo(target, baseSpeed * 1.2);
                     break;
 
                 case "circle_strafe":
@@ -592,15 +641,16 @@ public abstract class MobAIEnhancementMixin {
                     // Wait for player to get closer
                     if (distance > 5.0) {
                         mob.getNavigation().stop();
+                        nextNavigationUpdateTick = mob.tickCount;
                     } else {
-                        mob.getNavigation().moveTo(target, baseSpeed * 1.5);
+                        navigateTo(target, baseSpeed * 1.5);
                     }
                     break;
 
                 case "group_rush":
                 case "suicide_rush":
                     // Aggressive charge
-                    mob.getNavigation().moveTo(target, baseSpeed * 1.3);
+                    navigateTo(target, baseSpeed * 1.3);
                     break;
 
                 case "retreat_reload":
@@ -618,7 +668,7 @@ public abstract class MobAIEnhancementMixin {
                         // Break blocks between mob and target
                         breakBlocksToTarget();
                     }
-                    mob.getNavigation().moveTo(target, baseSpeed);
+                    navigateTo(target, baseSpeed);
                     break;
 
                 case "pillar_up":
@@ -628,7 +678,7 @@ public abstract class MobAIEnhancementMixin {
                             pillarUpEscape();
                         }
                     }
-                    mob.getNavigation().moveTo(target, baseSpeed);
+                    navigateTo(target, baseSpeed);
                     break;
 
                 case "use_terrain":
@@ -639,7 +689,7 @@ public abstract class MobAIEnhancementMixin {
                             climbToAdvantage();
                         }
                     }
-                    mob.getNavigation().moveTo(target, baseSpeed * 1.1);
+                    navigateTo(target, baseSpeed * 1.1);
                     break;
 
                 case "block_path":
@@ -649,12 +699,12 @@ public abstract class MobAIEnhancementMixin {
                             blockPlayerPath();
                         }
                     }
-                    mob.getNavigation().moveTo(target, baseSpeed);
+                    navigateTo(target, baseSpeed);
                     break;
 
                 default:
                     // Default behavior
-                    mob.getNavigation().moveTo(target, baseSpeed);
+                    navigateTo(target, baseSpeed);
                     break;
             }
 
@@ -677,7 +727,7 @@ public abstract class MobAIEnhancementMixin {
             double targetX = target.getX() + Math.cos(circleAngle) * distance;
             double targetZ = target.getZ() + Math.sin(circleAngle) * distance;
 
-            mob.getNavigation().moveTo(targetX, target.getY(), targetZ, speed);
+            navigateTo(targetX, target.getY(), targetZ, speed);
         }
 
         /**
@@ -692,7 +742,7 @@ public abstract class MobAIEnhancementMixin {
             double targetX = mob.getX() - Math.cos(angle) * distance;
             double targetZ = mob.getZ() - Math.sin(angle) * distance;
 
-            mob.getNavigation().moveTo(targetX, mob.getY(), targetZ, speed);
+            navigateTo(targetX, mob.getY(), targetZ, speed);
         }
 
         // === ENVIRONMENTAL INTERACTION METHODS (Mob Control inspired) ===

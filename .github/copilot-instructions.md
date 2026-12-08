@@ -7,6 +7,7 @@
 - **Feature parity is required:** implement and validate every applicable feature, behavior change, bug fix, configuration option, command, and companion feature for both loaders in the same change. A successful build alone does not establish parity.
 - Inspect both source trees and compare user-visible behavior and relevant edge cases. Keep loader dependencies and lifecycle APIs isolated; implementation details may differ.
 - Loader-specific limitations are exceptions, not an opt-out: document the constraint and affected behavior in `docs/MULTI_LOADER.md`, and obtain maintainer approval before merging. Track existing gaps until resolved.
+- Retain integrations with loader-specific optional mods. If a comparable mod exists on the other loader, support it as an alternative where feasible; otherwise document the limitation.
 - Maintain the Cloudflare Worker, documentation, and workflows only at the repository root.
 - Validate both loaders through GitHub Actions, never local Gradle builds. Add or update behavioral tests for both implementations where feasible; report any verification that cannot be automated. The root build workflows compile both and publish separate artifacts.
 - See `docs/MULTI_LOADER.md` for migration provenance and maintenance details.

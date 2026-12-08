@@ -183,7 +183,7 @@ cd Adaptive-Minecraft-Mob-Ai
 ### Contributing
 See [.github/copilot-instructions.md](.github/copilot-instructions.md) for architecture and workflow.
 
-**Forge/Fabric feature parity is required** for changes, including matching companion features, with documented, maintainer-approved loader limitations. Existing gaps remain, including the Forge-only melee path refresh; see [MULTI_LOADER.md](docs/MULTI_LOADER.md).
+**Forge/Fabric feature parity is required** for changes, including matching companion features, with documented, maintainer-approved loader limitations. Existing behavior still needs parity verification; see [MULTI_LOADER.md](docs/MULTI_LOADER.md).
 
 ---
 
