@@ -91,7 +91,8 @@ export default {
         const coordinatorReq = new Request('https://coordinator/coordinator/upload', {
           method: 'POST',
           headers: request.headers,
-          body: request.body
+          body: request.body,
+          duplex: 'half'
         });
 
         const response = await coordinator.fetch(coordinatorReq);

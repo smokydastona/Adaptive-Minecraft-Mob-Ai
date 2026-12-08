@@ -12,6 +12,7 @@
  */
 
 import { GitHubLogger } from './GitHubLogger.js';
+import { readUpload } from './uploadValidation.js';
 
 export class FederationCoordinator {
   constructor(state, env) {
@@ -484,12 +485,25 @@ export class FederationCoordinator {
    * Handle model upload from a server
    */
   async handleUpload(request) {
-    const data = await request.json();
+    const result = await readUpload(request);
+    if (result.error) {
+      return new Response(JSON.stringify({ error: result.error }), {
+        status: result.status,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    const data = result.data;
     const { serverId, mobType, tactics, bootstrap } = data;
 
-    if (!serverId || !mobType || !tactics) {
-      return new Response(JSON.stringify({ error: 'Missing required fields' }), {
-        status: 400,
+    const contributorKey = `${serverId}:${mobType}`;
+    const existingModel = this.models.get(contributorKey);
+    if (existingModel && existingModel.round === this.currentRound) {
+      return new Response(JSON.stringify({
+        error: 'Already contributed to this round',
+        round: this.currentRound,
+        nextRound: this.currentRound + 1
+      }), {
+        status: 409,
         headers: { 'Content-Type': 'application/json' }
       });
     }
@@ -500,8 +514,6 @@ export class FederationCoordinator {
       
       // Accept bootstrap uploads even if round is "closed"
       // This ensures fresh servers can always contribute
-      const contributorKey = `${serverId}:${mobType}`;
-      
       if (!this.contributors.has(contributorKey)) {
         this.contributors.set(contributorKey, {
           serverId,
@@ -550,21 +562,6 @@ export class FederationCoordinator {
     }
 
     // Normal upload (not bootstrap)
-    const contributorKey = `${serverId}:${mobType}`;
-    
-    // Check if already contributed to this round
-    const existingModel = this.models.get(contributorKey);
-    if (existingModel && existingModel.round === this.currentRound) {
-      return new Response(JSON.stringify({
-        error: 'Already contributed to this round',
-        round: this.currentRound,
-        nextRound: this.currentRound + 1
-      }), {
-        status: 409,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    }
-
     // Accept upload
     if (!this.contributors.has(contributorKey)) {
       this.contributors.set(contributorKey, {
@@ -635,7 +632,7 @@ export class FederationCoordinator {
     // Group models by mob type
     const modelsByMob = new Map();
     for (const [key, modelData] of this.models.entries()) {
-      const mobType = key.split(':')[1];
+      const mobType = key.slice(key.indexOf(':') + 1);
       if (!modelsByMob.has(mobType)) {
         modelsByMob.set(mobType, []);
       }

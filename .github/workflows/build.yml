@@ -28,6 +28,9 @@ jobs:
 
     - name: Test research discovery tool
       run: python3 -m unittest discover -s tests -p 'test_*.py'
+
+    - name: Test federation Worker
+      run: npm --prefix cloudflare-worker test
     
     - name: Set up JDK 17
       uses: actions/setup-java@v5

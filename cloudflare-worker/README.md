@@ -62,6 +62,18 @@ cloudApiEndpoint = "https://YOUR_WORKER_SUBDOMAIN.workers.dev"
 
 - `npm run dev` (serves at `http://localhost:8787`)
 - `wrangler tail` (stream logs)
+- `npm test` runs Worker upload-path tests with mocked Durable Object storage.
+
+The model upload endpoint limits bodies to 64 KiB and 64 actions, counts to
+one million, and average rewards to -100 through 100. It validates version 1
+tactic data and rejects duplicate submissions within a round, including
+bootstrap uploads. It rejects unknown fields and malformed identifiers;
+servers producing larger rewards or incompatible payloads receive an error.
+Namespaced modded mob identifiers are retained during aggregation.
+This does not authenticate contributors or prevent identity spoofing, poisoned
+valid-looking data, or abuse of other endpoints. Configure Cloudflare rate
+limits and access controls before relying on a public deployment. Existing
+stored data and the production Worker have not been independently audited.
 
 ## Privacy
 

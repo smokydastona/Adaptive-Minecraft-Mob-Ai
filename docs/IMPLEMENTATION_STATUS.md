@@ -13,8 +13,9 @@ or repository audit is complete.
 | P0-REPLAY | UNIT_TESTED | Four shared JUnit tests passed on each loader in Actions run 48146004306; runtime and performance unverified. |
 | P0-LIFECYCLE | IMPLEMENTED | Autosave no longer terminates training; both builds passed, but restart and shutdown runtime tests remain. |
 | P0-MODEL | INVESTIGATING | Batch training computes errors but no weight update; concurrency and recovery remain unverified. |
-| P0-FEDERATION | INVESTIGATING | Upload validation, abuse controls and production configuration need review. |
+| P0-FEDERATION | INVESTIGATING | Model upload bounds and same-round duplicate rejection have mocked Worker-path tests; authentication, other routes and production configuration remain unverified. |
 | P1-PARITY-PERFORMANCE-CI | NOT_STARTED | Behavioral parity, entity performance, persistence, release and dependency hardening remain. |
+| P2-AGES | NOT_STARTED | Persistent genetic populations, evolution and federated inheritance remain unimplemented; existing genetics are not a substitute. |
 
 Baseline checks: `python3 -m unittest discover -s tests -p 'test_*.py'`
 (8 passed); GitHub Actions run 48139582291 built all four 1.1.230 artifacts.

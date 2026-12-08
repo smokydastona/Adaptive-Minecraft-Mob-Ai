@@ -43,8 +43,8 @@
       "priority": "P0",
       "description": "Validate and protect federation inputs",
       "status": "INVESTIGATING",
-      "files": ["cloudflare-worker/src/FederationCoordinator.js"],
-      "evidence": "Upload validation and bootstrap handling require a full compatibility and security review; production deployment not tested.",
+      "files": ["cloudflare-worker/src/FederationCoordinator.js", "cloudflare-worker/src/uploadValidation.js", "cloudflare-worker/test/upload.test.mjs"],
+      "evidence": "Model uploads have bounded schema checks and same-round bootstrap replay rejection tested through the mocked Worker path; contributor authentication, other routes and production deployment remain unverified.",
       "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
     },
     {
@@ -54,6 +54,15 @@
       "status": "NOT_STARTED",
       "files": ["docs/MULTI_LOADER.md"],
       "evidence": "Existing build success does not establish runtime parity, recovery, or performance.",
+      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+    },
+    {
+      "id": "P2-AGES",
+      "priority": "P2",
+      "description": "Persistent genetic evolution and federated inheritance",
+      "status": "NOT_STARTED",
+      "files": ["src/main/java/com/minecraft/gancity/ml/GeneticBehaviorEvolution.java", "fabric/src/main/java/com/minecraft/gancity/ml/GeneticBehaviorEvolution.java"],
+      "evidence": "Existing genetics do not establish persistent species lineages, federated genetic inheritance, or the requested AGES features.",
       "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
     }
   ]
