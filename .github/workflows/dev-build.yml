@@ -55,6 +55,9 @@ jobs:
     - name: Build Fabric with Gradle
       run: bash fabric/gradlew -p fabric build --no-daemon
 
+    - name: Verify replay tests ran for both loaders
+      run: python3 tools/check_replay_test_results.py build/test-results/test fabric/build/test-results/test
+
     - name: Build Forge companion
       run: bash gradlew -p companion/forge build --no-daemon
 
