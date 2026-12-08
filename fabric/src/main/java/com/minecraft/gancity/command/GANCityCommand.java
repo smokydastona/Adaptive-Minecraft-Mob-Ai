@@ -2,6 +2,7 @@ package com.minecraft.gancity.command;
 
 import com.minecraft.gancity.GANCityMod;
 import com.minecraft.gancity.ai.MobBehaviorAI;
+import com.minecraft.gancity.ai.ProceduralQuestService;
 import com.minecraft.gancity.ai.VillagerDialogueAI;
 import com.minecraft.gancity.compat.ModCompatibility;
 import com.minecraft.gancity.config.PlayerMobLoadoutStore;
@@ -70,6 +71,12 @@ public class GANCityCommand {
                         .executes(context -> loadoutClear(context, StringArgumentType.getString(context, "mob")))))
                 .then(Commands.literal("reset")
                     .executes(GANCityCommand::loadoutReset))
+            )
+            .then(Commands.literal("quest")
+                .then(Commands.literal("generate").executes(GANCityCommand::generateQuest))
+                .then(Commands.literal("status").executes(GANCityCommand::showQuest))
+                .then(Commands.literal("claim").executes(GANCityCommand::claimQuest))
+                .then(Commands.literal("abandon").executes(GANCityCommand::abandonQuest))
             )
         );
     }
@@ -231,6 +238,66 @@ public class GANCityCommand {
         return 1;
     }
 
+    private static int generateQuest(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        Player player = requirePlayer(source);
+        if (player == null) return 0;
+        if (!ProceduralQuestService.startQuest(player.getUUID(), player.getRandom())) {
+            if (ProceduralQuestService.getQuest(player.getUUID()) != null) {
+                source.sendFailure(Component.literal("You already have a quest. Use /amai quest status or /amai quest abandon."));
+            } else {
+                source.sendFailure(Component.literal("Could not generate or save a quest. Check the server log for details."));
+            }
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("New quest generated. Use /amai quest status to view it."), false);
+        return showQuest(context);
+    }
+
+    private static int showQuest(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        Player player = requirePlayer(source);
+        if (player == null) return 0;
+        ProceduralQuestService.Quest quest = ProceduralQuestService.getQuest(player.getUUID());
+        if (quest == null) {
+            source.sendSuccess(() -> Component.literal("You have no active quest. Use /amai quest generate."), false);
+            return 1;
+        }
+        String targetName = ProceduralQuestService.getTargetName(quest.targetEntityId);
+        source.sendSuccess(() -> Component.literal(String.format(
+            "Quest: defeat %d %s (%d/%d). Reward: %d XP.%s",
+            quest.requiredKills, targetName, quest.kills, quest.requiredKills, quest.rewardXp,
+            quest.isComplete() ? " Use /amai quest claim to collect it." : ""
+        )), false);
+        return 1;
+    }
+
+    private static int claimQuest(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        Player player = requirePlayer(source);
+        if (player == null) return 0;
+        int reward = ProceduralQuestService.claimQuest(player.getUUID());
+        if (reward <= 0) {
+            source.sendFailure(Component.literal("No completed quest to claim, or quest data could not be saved."));
+            return 0;
+        }
+        player.giveExperiencePoints(reward);
+        source.sendSuccess(() -> Component.literal("Quest reward claimed: " + reward + " XP."), false);
+        return 1;
+    }
+
+    private static int abandonQuest(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        Player player = requirePlayer(source);
+        if (player == null) return 0;
+        if (!ProceduralQuestService.abandonQuest(player.getUUID())) {
+            source.sendFailure(Component.literal("No quest to abandon, or quest data could not be saved."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Quest abandoned."), false);
+        return 1;
+    }
+
     private static int testDialogue(CommandContext<CommandSourceStack> context, String interactionType) {
         CommandSourceStack source = context.getSource();
 
@@ -289,6 +356,7 @@ public class GANCityCommand {
         source.sendSuccess(() -> Component.literal("  /amai compat - View mod compatibility report"), false);
         source.sendSuccess(() -> Component.literal("  /amai test dialogue <type> - Test dialogue generation"), false);
         source.sendSuccess(() -> Component.literal("  /amai loadout ... - Configure per-player, per-mob weapon chances (supports 'none' for unarmed)"), false);
+        source.sendSuccess(() -> Component.literal("  /amai quest ... - Generate, track, claim, or abandon a mob-hunt quest"), false);
 
         if (!mcaLoaded) {
             source.sendSuccess(() -> Component.literal(""), false);

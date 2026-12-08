@@ -1,6 +1,7 @@
 package com.minecraft.gancity.fabric;
 
 import com.minecraft.gancity.GANCityMod;
+import com.minecraft.gancity.ai.ProceduralQuestService;
 import com.minecraft.gancity.command.GANCityCommand;
 import com.minecraft.gancity.event.MobTierAssignmentHandler;
 import com.minecraft.gancity.mca.MCADialogueHandler;
@@ -10,7 +11,11 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
 
 
 import java.lang.reflect.Proxy;
@@ -23,6 +28,14 @@ public final class AdaptiveMobAIFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         GANCityMod.bootstrap();
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (source.getEntity() instanceof Player player) {
+                String entityId = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
+                if (ProceduralQuestService.recordKill(player.getUUID(), entityId)) {
+                    player.sendSystemMessage(Component.literal("Quest complete! Use /amai quest claim to collect your XP reward."));
+                }
+            }
+        });
 
         // Register commands via reflection to avoid hard-linking callback parameter types.
         // This keeps the entrypoint resilient across mapping/tooling variations.

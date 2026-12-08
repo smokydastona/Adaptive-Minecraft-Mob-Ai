@@ -1,6 +1,6 @@
 # MCA AI Enhanced - Features & Documentation
 
-This page describes the Forge implementation. The Fabric implementation is maintained in the same repository; see [loader differences](MULTI_LOADER.md) before assuming feature parity. Mob-hunt quests currently apply to Forge only.
+This page describes the Forge implementation. The Fabric implementation is maintained in the same repository; see [loader differences](MULTI_LOADER.md) before assuming feature parity. Mob-hunt quests are available on both loaders.
 
 ## 🎯 Quick Start
 

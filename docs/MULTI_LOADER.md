@@ -46,7 +46,7 @@ The imported Fabric locales were byte-identical to the root locales, so they now
 
 ## Maintaining behavior
 
-This consolidation preserves the existing implementations rather than rewriting the port. It does not promise identical features. The Forge-only quest system and recent melee path-refresh change were not present in the imported Fabric revision and remain Forge-only. Forge-only integrations, including Epic Fight, must not be advertised as Fabric features without an implemented and tested port.
+This consolidation preserves the existing implementations rather than rewriting the port. It does not promise identical features. Mob-hunt quests are available on both loaders, while the recent melee path-refresh change remains Forge-only. Forge-only integrations, including Epic Fight, must not be advertised as Fabric features without an implemented and tested port.
 
 For loader-independent AI, ML, or protocol changes, inspect both source trees and apply the change to both where appropriate. For lifecycle, registry, configuration, and event changes, use each loader's APIs. Never add Forge dependencies to the Fabric build or Fabric dependencies to the Forge build.
 
