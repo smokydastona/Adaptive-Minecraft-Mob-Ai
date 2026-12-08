@@ -1,7 +1,9 @@
 # Adaptive Mob AI
 
 **Real machine learning for Minecraft mob behavior.**  
-Mobs learn tactics and adapt in real-time using Double DQN reinforcement learning. Optional federated learning shares knowledge across all servers globally.
+Mobs use adaptive tactics and optional federated learning. The Double DQN
+training path is experimental: its current batch method calculates errors but
+does not apply optimizer updates. See the [implementation status](docs/IMPLEMENTATION_STATUS.md).
 
 **Forge and Fabric now live in this repository.** Forge sources remain in `src/`; the Fabric port is in `fabric/`. Both build from the same version in `gradle.properties` and publish separate JARs. See [multi-loader maintenance](docs/MULTI_LOADER.md) for the layout, compatibility, and migration details.
 
@@ -31,7 +33,7 @@ companion synchronization. Without a supported server, the HUD stays hidden.
 ## 🎯 Core Features
 
 ### 🧠 Machine Learning AI
-- **Double DQN**: Reinforcement learning with separate policy/target networks  
+- **Double DQN (experimental)**: Separate policy/target networks; weight updates are not yet implemented in the batch training path.
 - **Real-time adaptation**: Mobs adjust tactics based on combat outcomes  
 - **70+ mob types supported**: All hostile mobs (zombies, skeletons, creepers, endermen, etc.)  
 - **Tier system**: ELITE, VETERAN, and ROOKIE mobs with different skill levels  
@@ -81,7 +83,7 @@ companion synchronization. Without a supported server, the HUD stays hidden.
 ### Steps
 1. Download the release JAR matching your loader (Fabric JAR names include `-Fabric-`)
 2. Place in server `mods/` folder  
-3. Start server (DJL/PyTorch libraries bundled)  
+3. Start server. DJL API and PyTorch engine libraries are included; PyTorch native libraries may download on first model use and require network access unless already cached.
 4. Configure `config/adaptivemobai-common.toml` (optional)
 
 **Note**: The main mod is server-side; clients do not need it. The optional
