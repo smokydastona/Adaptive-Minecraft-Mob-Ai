@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "adaptivemobai_companion",
+  "version": "${version}",
+  "name": "Adaptive Mob AI Companion",
+  "description": "Optional client-side HUD and quest shortcuts for Adaptive Mob AI.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.minecraft.adaptivemobai.companion.fabric.CompanionFabric"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "fabric-api": ">=0.92.6",
+    "minecraft": "1.20.1",
+    "java": ">=17"
+  }
+}

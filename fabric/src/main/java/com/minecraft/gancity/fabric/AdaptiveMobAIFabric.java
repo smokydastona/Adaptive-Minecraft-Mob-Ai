@@ -47,6 +47,7 @@ public final class AdaptiveMobAIFabric implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             GANCityMod.onServerTick(server);
             MobTierAssignmentHandler.onServerTick(server);
+            CompanionNetwork.tick(server);
         });
 
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) ->

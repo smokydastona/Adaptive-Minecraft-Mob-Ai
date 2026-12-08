@@ -49,6 +49,10 @@ jobs:
 
         if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
           VERSION="${GITHUB_REF#refs/tags/v}"
+          if [[ "$VERSION" != "$CURRENT" ]]; then
+            echo "Tag version $VERSION does not match gradle.properties version $CURRENT" >&2
+            exit 1
+          fi
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "Tag build version: $VERSION"
           exit 0
@@ -82,9 +86,18 @@ jobs:
 
     - name: Build Fabric with Gradle
       run: bash fabric/gradlew -p fabric build --no-daemon
+
+    - name: Build Forge companion
+      run: bash gradlew -p companion/forge build --no-daemon
+
+    - name: Build Fabric companion
+      run: bash fabric/gradlew -p companion/fabric build --no-daemon
+
+    - name: Verify artifact metadata
+      run: python3 tools/check_companion_artifacts.py "${{ steps.version.outputs.VERSION }}"
     
     - name: List build artifacts
-      run: ls -la build/libs/ fabric/build/libs/
+      run: ls -la build/libs/ fabric/build/libs/ companion/forge/build/libs/ companion/fabric/build/libs/
 
     - name: Commit version bump
       if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -110,6 +123,22 @@ jobs:
         path: fabric/build/libs/*.jar
         if-no-files-found: error
         retention-days: 90
+
+    - name: Upload Forge companion JAR
+      uses: actions/upload-artifact@v6
+      with:
+        name: Adaptive-Mob-Ai-Companion-Forge-${{ steps.version.outputs.VERSION }}
+        path: companion/forge/build/libs/*.jar
+        if-no-files-found: error
+        retention-days: 90
+
+    - name: Upload Fabric companion JAR
+      uses: actions/upload-artifact@v6
+      with:
+        name: Adaptive-Mob-Ai-Companion-Fabric-${{ steps.version.outputs.VERSION }}
+        path: companion/fabric/build/libs/*.jar
+        if-no-files-found: error
+        retention-days: 90
     
     - name: Create Release
       if: startsWith(github.ref, 'refs/tags/v')
@@ -118,13 +147,15 @@ jobs:
         files: |
           build/libs/*.jar
           fabric/build/libs/*.jar
+          companion/forge/build/libs/*.jar
+          companion/fabric/build/libs/*.jar
         generate_release_notes: true
         draft: false
         prerelease: false
         body: |
           ## Adaptive Mob AI - Machine Learning Enhanced
           
-          Choose the JAR matching your mod loader. Install only one loader variant.
+          Choose the main mod and optional companion matching your mod loader.
           
           **Requirements:**
           - Minecraft 1.20.1

@@ -7,6 +7,7 @@ issueTrackerURL="https://github.com/BluShine/Minecraft-GAN-City-Generator/issues
 modId="adaptivemobai"
 version="${file.jarVersion}"
 displayName="Adaptive Mob AI"
+displayTest="IGNORE_ALL_VERSION"
 logoFile="logo.png"
 credits="Original concept by BluShine"
 authors="MCA AI Team"

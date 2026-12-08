@@ -54,6 +54,15 @@ jobs:
 
     - name: Build Fabric with Gradle
       run: bash fabric/gradlew -p fabric build --no-daemon
+
+    - name: Build Forge companion
+      run: bash gradlew -p companion/forge build --no-daemon
+
+    - name: Build Fabric companion
+      run: bash fabric/gradlew -p companion/fabric build --no-daemon
+
+    - name: Verify artifact metadata
+      run: python3 tools/check_companion_artifacts.py "${{ steps.version.outputs.VERSION }}"
     
     - name: Upload development build
       uses: actions/upload-artifact@v6
@@ -68,5 +77,21 @@ jobs:
       with:
         name: mca-ai-enhanced-fabric-dev-${{ steps.version.outputs.VERSION }}
         path: fabric/build/libs/*.jar
+        if-no-files-found: error
+        retention-days: 30
+
+    - name: Upload Forge companion development build
+      uses: actions/upload-artifact@v6
+      with:
+        name: companion-forge-dev-${{ steps.version.outputs.VERSION }}
+        path: companion/forge/build/libs/*.jar
+        if-no-files-found: error
+        retention-days: 30
+
+    - name: Upload Fabric companion development build
+      uses: actions/upload-artifact@v6
+      with:
+        name: companion-fabric-dev-${{ steps.version.outputs.VERSION }}
+        path: companion/fabric/build/libs/*.jar
         if-no-files-found: error
         retention-days: 30

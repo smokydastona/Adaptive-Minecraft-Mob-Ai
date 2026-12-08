@@ -378,6 +378,10 @@ public class MobTierAssignmentHandler {
         return TacticTier.VETERAN; // default
     }
 
+    public static boolean hasAssignedTier(Mob mob) {
+        return ((PersistentDataHolder) mob).adaptivemobai$getPersistentData().contains(TIER_TAG);
+    }
+
     /**
      * Add team coordination behavior to elite mobs
      * Elite mobs will follow nearby allies and coordinate attacks

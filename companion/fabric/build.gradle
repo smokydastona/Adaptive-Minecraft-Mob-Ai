@@ -1,0 +1,26 @@
+plugins {
+    id 'fabric-loom' version '1.6-SNAPSHOT'
+}
+
+def props = new Properties()
+file('../../gradle.properties').withInputStream { props.load(it) }
+def fabricProps = new Properties()
+file('../../fabric/gradle.properties').withInputStream { fabricProps.load(it) }
+version = props.getProperty('mod_version')
+group = 'com.minecraft.adaptivemobai.companion'
+base { archivesName = 'Adaptive-Mob-Ai-Companion-Fabric' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+sourceSets.main.java { srcDir '../client-shared/src/main/java' }
+sourceSets.main.resources { srcDir '../client-shared/src/main/resources' }
+repositories { maven { url 'https://maven.fabricmc.net/' }; mavenCentral() }
+dependencies {
+    minecraft "com.mojang:minecraft:${fabricProps.getProperty('minecraft_version')}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabricProps.getProperty('loader_version')}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricProps.getProperty('fabric_api_version')}"
+}
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

@@ -37,6 +37,15 @@ jobs:
 
     - name: Check and build Fabric
       run: bash fabric/gradlew -p fabric check build --no-daemon
+
+    - name: Check and build Forge companion
+      run: bash gradlew -p companion/forge check build --no-daemon
+
+    - name: Check and build Fabric companion
+      run: bash fabric/gradlew -p companion/fabric check build --no-daemon
+
+    - name: Verify artifact metadata
+      run: python3 tools/check_companion_artifacts.py "$(grep '^mod_version=' gradle.properties | cut -d= -f2)"
     
     - name: Comment PR with build status
       if: always()

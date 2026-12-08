@@ -8,6 +8,8 @@ Both Minecraft 1.20.1 loader variants are maintained in this repository. They pr
 |---|---|
 | `src/`, `build.gradle`, `settings.gradle`, root Gradle wrapper | Forge 47.4.0 implementation and build |
 | `fabric/src/`, `fabric/build.gradle`, `fabric/settings.gradle`, Fabric Gradle wrapper | Fabric implementation and build |
+| `companion/forge/`, `companion/fabric/` | Independent optional client companion builds |
+| `companion/client-shared/`, `companion/shared/`, `companion/server-shared/` | Shared companion UI and server snapshot code |
 | `gradle.properties` | Canonical mod version for both variants |
 | `fabric/gradle.properties` | Fabric Minecraft, loader, and API dependency versions |
 | `src/main/resources/assets/` | Shared assets and translations, packaged by both builds |
@@ -19,7 +21,7 @@ The builds remain independent because the existing port has loader-specific life
 
 ## Building and releasing
 
-GitHub Actions validates the shared language files and builds both variants on main pushes, pull requests, development-branch pushes, and manual workflow runs. A failed loader build fails the combined workflow. Successful runs upload separate Forge and Fabric artifacts. Existing tag-triggered releases attach both variants; this migration does not create tags.
+GitHub Actions validates the shared language files and builds both main variants and both companions on main pushes, pull requests, development-branch pushes, and manual workflow runs. A failed build fails the combined workflow. Successful runs upload four separate artifacts; tag-triggered releases attach all four. Release tags must match the root version.
 
 CI commands from the repository root:
 
@@ -32,11 +34,35 @@ bash fabric/gradlew -p fabric build --no-daemon
 
 # Fabric pull-request checks
 bash fabric/gradlew -p fabric check build --no-daemon
+
+# Independent optional companions
+bash gradlew -p companion/forge build --no-daemon
+bash fabric/gradlew -p companion/fabric build --no-daemon
 ```
 
 For agent work, do not run Gradle locally: commit and push, then validate through GitHub Actions. Keep local `build/` and `.gradle/` directories out of the workspace.
 
 Both builds read the root `mod_version`. The existing main-push version bump and tag/development version selection therefore apply to both artifacts. Fabric also accepts `-Pmod_version=...` for explicit build overrides, without modifying either properties file.
+
+## Client companion
+
+Install the companion for the client's loader; do not install the main mod on
+the client solely to use it. It adds a quest and targeted-mob tier HUD and a
+rebindable **O** menu with quest commands and HUD toggles. Settings are saved
+locally in `config/adaptivemobai-companion.properties`. Commands still run on
+the server with its normal permissions. The main mod is required on the server
+for these features, but not on clients without the companion. An old or
+unsupported server leaves the HUD hidden. No player is required to install it.
+
+The versioned, optional server-to-client channel sends the player's own quest
+and the tier, if assigned, of a mob within six blocks under the player's
+server-side line of sight. It sends once per second only when the remote
+connection advertises the channel; Forge also requires an explicit companion
+subscription. The client clears state on disconnect and
+expires stale data. Forge's main mod also advertises the channel when installed
+on the client; the companion reuses it there to avoid duplicate registration.
+Runtime compatibility, disconnect behavior and HUD parity still require
+in-game verification on both loaders; successful builds alone do not prove them.
 
 The imported Fabric locales were byte-identical to the root locales, so they now have a single source of truth. Both builds package `src/main/resources/assets/`; Fabric's loader metadata and mixins remain in `fabric/src/main/resources/`. Check or update translations once:
 

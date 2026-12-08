@@ -1,0 +1,19 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '6.0.46'
+}
+
+def props = new Properties()
+file('../../gradle.properties').withInputStream { props.load(it) }
+version = props.getProperty('mod_version')
+group = 'com.minecraft.adaptivemobai.companion'
+base { archivesName = 'Adaptive-Mob-Ai-Companion-Forge' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+minecraft { mappings channel: 'official', version: '1.20.1' }
+sourceSets.main.java { srcDir '../client-shared/src/main/java' }
+sourceSets.main.resources { srcDir '../client-shared/src/main/resources' }
+dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.0' }
+jar {
+    manifest { attributes 'Implementation-Version': project.version }
+    finalizedBy 'reobfJar'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

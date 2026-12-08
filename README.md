@@ -20,6 +20,12 @@ Mobs learn tactics and adapt in real-time using Double DQN reinforcement learnin
 
 That's it. Mobs adapt to player tactics and optionally share knowledge globally.
 
+**Optional client companion:** Install the companion JAR matching your client loader.
+The main mod stays on the server and is not required on the client. Press **O**
+(rebindable in Controls) for quest shortcuts and HUD settings. The HUD shows
+your active hunt and the tier of the targeted mob when the server supports
+companion synchronization. Without a supported server, the HUD stays hidden.
+
 ---
 
 ## 🎯 Core Features
@@ -78,7 +84,8 @@ That's it. Mobs adapt to player tactics and optionally share knowledge globally.
 3. Start server (DJL/PyTorch libraries bundled)  
 4. Configure `config/adaptivemobai-common.toml` (optional)
 
-**Note**: Server-side only. Clients don't need the mod installed.
+**Note**: The main mod is server-side; clients do not need it. The optional
+companion is a separate client-side JAR. Fabric companions also require Fabric API.
 
 ---
 

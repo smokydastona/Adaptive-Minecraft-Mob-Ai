@@ -10,6 +10,7 @@ import com.minecraft.gancity.config.PlayerMobLoadoutStore;
 import com.minecraft.gancity.config.ModdedMobTacticMappingStore;
 import com.minecraft.gancity.config.PerMobAiDefaultsStore;
 import com.minecraft.gancity.mca.MCAIntegration;
+import com.minecraft.gancity.network.CompanionNetwork;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -23,6 +24,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.TickEvent;
@@ -147,6 +149,7 @@ public class GANCityMod {
         System.out.println("=== MCA AI Enhanced: Constructor START ===");
         LOGGER.info("=== MCA AI Enhanced: Constructor START ===");
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
+        CompanionNetwork.initialize();
         modEventBus.addListener(this::commonSetup);
 
         // Register Forge config so it shows up in the Mods menu
@@ -793,9 +796,15 @@ public class GANCityMod {
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
         LOGGER.info("MCA AI Enhanced - Server stopping, flushing AI services...");
+        CompanionNetwork.clearSubscribers();
         
         if (mobBehaviorAI != null) {
             mobBehaviorAI.shutdown();
+        }
+
+        @SubscribeEvent
+        public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+            CompanionNetwork.unsubscribe(event.getEntity().getUUID());
         }
     }
     
@@ -805,6 +814,7 @@ public class GANCityMod {
             if (event.phase != TickEvent.Phase.END) {
                 return;
             }
+            CompanionNetwork.tick(event.getServer());
             
             tickCounter++;
             

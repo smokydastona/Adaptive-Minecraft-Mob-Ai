@@ -384,6 +384,10 @@ public class MobTierAssignmentHandler {
         
         return TacticTier.VETERAN; // default
     }
+
+    public static boolean hasAssignedTier(Mob mob) {
+        return mob.getPersistentData().contains(TIER_TAG);
+    }
     
     /**
      * Add team coordination behavior to elite mobs

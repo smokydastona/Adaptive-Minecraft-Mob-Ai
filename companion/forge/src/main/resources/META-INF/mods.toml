@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="adaptivemobai_companion"
+version="${file.jarVersion}"
+displayName="Adaptive Mob AI Companion"
+displayTest="IGNORE_ALL_VERSION"
+description='Optional client-side HUD and quest shortcuts for Adaptive Mob AI.'
+
+[[dependencies.adaptivemobai_companion]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.0,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.adaptivemobai_companion]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.adaptivemobai_companion]]
+modId="adaptivemobai"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="CLIENT"

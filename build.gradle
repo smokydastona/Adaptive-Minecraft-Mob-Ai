@@ -66,6 +66,10 @@ minecraft {
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
+sourceSets.main.java {
+    srcDir 'companion/shared/src/main/java'
+    srcDir 'companion/server-shared/src/main/java'
+}
 
 repositories {
     maven {
