@@ -22,7 +22,7 @@ That's it. Mobs adapt to player tactics and optionally share knowledge globally.
 
 **Optional client companion:** Install the companion JAR matching your client loader.
 The main mod stays on the server and is not required on the client. Press **O**
-(rebindable in Controls) for quest shortcuts and HUD settings. The HUD shows
+(rebindable in Controls) for quest, information and status shortcuts and HUD settings. The HUD shows
 your active hunt and the tier of the targeted mob when the server supports
 companion synchronization. Without a supported server, the HUD stays hidden.
 

@@ -42,7 +42,7 @@ bash fabric/gradlew -p companion/fabric build --no-daemon
 
 For agent work, do not run Gradle locally: commit and push, then validate through GitHub Actions. Keep local `build/` and `.gradle/` directories out of the workspace.
 
-Both builds read the root `mod_version`. The existing main-push version bump and tag/development version selection therefore apply to both artifacts. Fabric also accepts `-Pmod_version=...` for explicit build overrides, without modifying either properties file.
+All four builds read the root `mod_version`. The existing main-push version bump and tag/development version selection therefore apply to all artifacts.
 
 ## Client companion
 

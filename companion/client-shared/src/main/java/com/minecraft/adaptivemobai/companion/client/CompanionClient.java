@@ -80,7 +80,7 @@ public final class CompanionClient {
             String target = EntityType.byString(state.target)
                     .map(type -> type.getDescription().getString()).orElse(state.target);
             String line = "Hunt: " + target + " " + state.kills + "/" + state.required;
-            if (state.kills >= state.required) line += " - claim XP";
+            if (state.kills >= state.required) line += " - claim " + state.reward + " XP";
             graphics.drawString(mc.font, line, 8, y, 0xFFFFFF, true);
             y += 12;
         }
@@ -101,11 +101,19 @@ public final class CompanionClient {
         Properties props = new Properties();
         try (var input = Files.newBufferedReader(path)) {
             props.load(input);
-            questHud = Boolean.parseBoolean(props.getProperty("questHud", "true"));
-            tierHud = Boolean.parseBoolean(props.getProperty("tierHud", "true"));
+            questHud = readSetting(props, "questHud");
+            tierHud = readSetting(props, "tierHud");
         } catch (IOException | IllegalArgumentException e) {
             LOGGER.error("Cannot read companion settings from {}", path, e);
         }
+    }
+
+    private static boolean readSetting(Properties props, String key) {
+        String value = props.getProperty(key, "true");
+        if ("true".equalsIgnoreCase(value)) return true;
+        if ("false".equalsIgnoreCase(value)) return false;
+        LOGGER.warn("Invalid companion setting {}={}, using true", key, value);
+        return true;
     }
 
     private static void save() {
@@ -145,18 +153,21 @@ public final class CompanionClient {
                 button.setMessage(Component.literal("Mob tier HUD: " + (tierHud ? "ON" : "OFF")));
                 save();
             }).bounds(x, y + 24, 200, 20).build());
-            addCommand(x, y + 48, "Generate quest", "amai quest generate");
-            addCommand(x, y + 72, "Quest status", "amai quest status");
-            addCommand(x, y + 96, "Claim quest", "amai quest claim");
-            addCommand(x, y + 120, "Abandon quest", "amai quest abandon");
+            addCommand(x, y + 48, 98, "Generate quest", "amai quest generate");
+            addCommand(x + 102, y + 48, 98, "Quest status", "amai quest status");
+            addCommand(x, y + 72, 98, "Claim quest", "amai quest claim");
+            addCommand(x + 102, y + 72, 98, "Abandon quest", "amai quest abandon");
+            addCommand(x, y + 96, 64, "Info", "amai info");
+            addCommand(x + 68, y + 96, 64, "AI stats", "amai stats");
+            addCommand(x + 136, y + 96, 64, "Sync", "amai status");
         }
 
-        private void addCommand(int x, int y, String label, String command) {
+        private void addCommand(int x, int y, int buttonWidth, String label, String command) {
             Button button = Button.builder(Component.literal(label), b -> {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc.getConnection() != null) mc.getConnection().sendCommand(command);
                 onClose();
-            }).bounds(x, y, 200, 20).build();
+            }).bounds(x, y, buttonWidth, 20).build();
             button.active = Minecraft.getInstance().getConnection() != null;
             addRenderableWidget(button);
         }

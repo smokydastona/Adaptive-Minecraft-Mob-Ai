@@ -7,7 +7,7 @@ plugins {
 
 def sharedProperties = new Properties()
 file('../gradle.properties').withInputStream { sharedProperties.load(it) }
-version = project.findProperty('mod_version') ?: sharedProperties.getProperty('mod_version')
+version = sharedProperties.getProperty('mod_version')
 group = 'com.minecraft.gancity'
 
 base {
