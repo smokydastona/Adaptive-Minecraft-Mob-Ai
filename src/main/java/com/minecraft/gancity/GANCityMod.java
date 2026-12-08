@@ -801,11 +801,11 @@ public class GANCityMod {
         if (mobBehaviorAI != null) {
             mobBehaviorAI.shutdown();
         }
+    }
 
-        @SubscribeEvent
-        public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-            CompanionNetwork.unsubscribe(event.getEntity().getUUID());
-        }
+    @SubscribeEvent
+    public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        CompanionNetwork.unsubscribe(event.getEntity().getUUID());
     }
     
     @SubscribeEvent
