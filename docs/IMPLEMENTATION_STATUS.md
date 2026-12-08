@@ -10,9 +10,9 @@ or repository audit is complete.
 | ID | Status | Evidence / remaining work |
 |---|---|---|
 | P0-AUDIT | INVESTIGATING | Preliminary inventory in `docs/audit/`; complete file and feature audit remains. |
-| P0-REPLAY | IMPLEMENTED | Bounded prioritized replay remains covered by prior Actions run 48146004306; snapshot/restore and model persistence tests were added but await Actions validation. |
-| P0-LIFECYCLE | IMPLEMENTED | Autosave leaves training active; server-stop handlers now reset loader instances for integrated-server restarts. Restart and shutdown runtime tests remain. |
-| P0-MODEL | IMPLEMENTED | Shared Double DQN now applies Adam updates with Double-DQN targets and locked inference; DJL-prefix checkpoints, replay persistence, backup recovery, and behavioral tests are implemented. Actions validation and runtime convergence remain. |
+| P0-REPLAY | UNIT_TESTED | Prioritized sampling, immutable snapshots, and restore are covered by shared tests; Actions run 48156854968 passed both loader suites. Runtime/performance tests remain. |
+| P0-LIFECYCLE | IMPLEMENTED | Autosave leaves training active; server-stop handlers now reset loader instances for integrated-server restarts. Actions run 48156854968 built both loaders; restart/shutdown runtime tests remain. |
+| P0-MODEL | UNIT_TESTED | Shared Double DQN applies Adam updates with Double-DQN targets and locked inference; DJL-prefix checkpoints, replay persistence, backup recovery, and behavioral tests passed both loader suites in Actions run 48156854968. Runtime convergence remains. |
 | P0-FEDERATION | INVESTIGATING | Three mocked Worker-path tests passed in Actions run 48148261938; authentication, other routes and production configuration remain unverified. |
 | P1-PARITY-PERFORMANCE-CI | NOT_STARTED | Behavioral parity, entity performance, persistence, release and dependency hardening remain. |
 | P2-AGES | NOT_STARTED | Persistent genetic populations, evolution and federated inheritance remain unimplemented; existing genetics are not a substitute. |
@@ -21,5 +21,7 @@ Baseline checks: `python3 -m unittest discover -s tests -p 'test_*.py'`
 (8 passed); GitHub Actions run 48139582291 built all four 1.1.230 artifacts.
 Actions run 48146004306 passed 9 Python tests, four replay tests for each
 loader, all four builds, and artifact metadata checks. Test XML reports are
-available as an Actions artifact. In-game scenarios, benchmarks and production
-deployment have not been verified. GitHub Actions is required for loader builds.
+available as an Actions artifact. Actions run 48156854968 passed the updated
+Forge and Fabric builds, Java tests, replay-test verification, companion builds,
+and artifact checks. In-game scenarios, benchmarks and production deployment
+have not been verified. GitHub Actions is required for loader builds.
