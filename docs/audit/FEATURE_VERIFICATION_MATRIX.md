@@ -7,7 +7,7 @@ unless a real supported runtime is exercised.
 | Area | Source status | Behavioral evidence | Runtime |
 |---|---|---|---|
 | Combat tactics and mob tiers | IMPLEMENTED | Further parity tests needed | NOT_STARTED |
-| Double DQN and replay | IMPLEMENTED | Training update defect identified; tests needed | NOT_STARTED |
+| Double DQN and replay | IMPLEMENTED | Shared replay tests passed on both loaders in run 48146004306; training update defect remains | NOT_STARTED |
 | Model persistence | IMPLEMENTED | Recovery and compatibility need investigation | NOT_STARTED |
 | Quests and commands | IMPLEMENTED | Loader behavior needs comparison | NOT_STARTED |
 | Companion HUD and network | IMPLEMENTED | Artifact checks only | NOT_STARTED |

@@ -15,10 +15,10 @@
       "id": "P0-REPLAY",
       "priority": "P0",
       "description": "Bounded replay sampling and experience ownership",
-      "status": "IMPLEMENTED",
+      "status": "UNIT_TESTED",
       "files": ["ai-core/src/main/java/com/minecraft/gancity/core/ReplayMemory.java", "ai-core/src/test/java/com/minecraft/gancity/core/ReplayMemoryTest.java", "src/main/java/com/minecraft/gancity/ai/PerformanceOptimizer.java", "fabric/src/main/java/com/minecraft/gancity/ai/PerformanceOptimizer.java"],
-      "evidence": "Shared JUnit tests added; Actions execution pending.",
-      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+      "evidence": "Actions run 48146004306 verified four shared JUnit replay tests for each loader and built all four artifacts. No runtime or performance test.",
+      "forge": "UNIT_TESTED", "fabric": "UNIT_TESTED", "runtime": "NOT_STARTED"
     },
     {
       "id": "P0-LIFECYCLE",
@@ -26,8 +26,8 @@
       "description": "Avoid stopping the training executor on autosave and isolate instances",
       "status": "IMPLEMENTED",
       "files": ["src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java"],
-      "evidence": "Code changed on both loaders; lifecycle and integrated-server restart tests remain necessary.",
-      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+      "evidence": "Both loader builds passed in Actions run 48146004306; lifecycle and integrated-server restart tests remain necessary.",
+      "forge": "IMPLEMENTED", "fabric": "IMPLEMENTED", "runtime": "NOT_STARTED"
     },
     {
       "id": "P0-MODEL",
