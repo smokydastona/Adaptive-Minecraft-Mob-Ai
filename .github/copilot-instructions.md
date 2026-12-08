@@ -1,5 +1,14 @@
 # ADAPTIVE MOB AI - Copilot Instructions
 
+## Dual-Loader Repository
+
+- Forge stays in the root `src/` project; Fabric lives in the independent `fabric/` project.
+- Both builds use root `gradle.properties` for the mod version and root `src/main/resources/assets/` for assets/translations.
+- Keep loader dependencies and lifecycle APIs isolated. Inspect both source trees when changing loader-independent behavior; do not assume feature parity.
+- Maintain the Cloudflare Worker, documentation, and workflows only at the repository root.
+- Validate both loaders through GitHub Actions, never local Gradle builds. The root build workflows compile both and publish separate artifacts.
+- See `docs/MULTI_LOADER.md` for migration provenance and maintenance details.
+
 ## Workflow After Every Code Change
 
 **After ANY code change, you MUST follow this complete workflow:**

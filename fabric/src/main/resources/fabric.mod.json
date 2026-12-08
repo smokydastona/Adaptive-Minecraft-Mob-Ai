@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "adaptivemobai",
+  "version": "${version}",
+  "name": "Adaptive Mob AI",
+  "description": "Adaptive Mob AI uses machine learning to enhance mob AI and villager behavior. Features adaptive combat AI, dynamic dialogue generation, and personality learning. Powered by Deep Java Library (DJL) for AI inference.",
+  "authors": [
+    "MCA AI Team"
+  ],
+  "contact": {
+    "sources": "https://github.com/smokydastona/Adaptive-Minecraft-Mob-Ai",
+    "issues": "https://github.com/smokydastona/Adaptive-Minecraft-Mob-Ai/issues"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.minecraft.gancity.fabric.AdaptiveMobAIFabric"
+    ],
+    "modmenu": [
+      "com.minecraft.gancity.fabric.ModMenuIntegration"
+    ]
+  },
+  "mixins": [
+    "adaptivemobai.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "mca": "*"
+  }
+}

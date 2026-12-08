@@ -1,5 +1,7 @@
 # MCA AI Enhanced - Features & Documentation
 
+This page describes the Forge implementation. The Fabric implementation is maintained in the same repository; see [loader differences](MULTI_LOADER.md) before assuming feature parity. Mob-hunt quests currently apply to Forge only.
+
 ## 🎯 Quick Start
 
 **What is this?** A machine learning mod that makes Minecraft mobs learn and adapt their combat tactics.

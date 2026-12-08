@@ -1,4 +1,7 @@
 # MCA AI Enhanced - Intelligent Villagers & Mobs
+
+This reference describes the Forge implementation. For the Fabric variant and known feature differences, see [multi-loader maintenance](MULTI_LOADER.md). The quest commands below are currently Forge-only.
+
 ### Machine Learning Powered Behavior for Minecraft 1.20.1
 
 An addon for **[MCA Reborn](https://www.curseforge.com/minecraft/mc-mods/minecraft-comes-alive-reborn)** that uses AI and machine learning to make mobs smarter and villagers more lifelike!

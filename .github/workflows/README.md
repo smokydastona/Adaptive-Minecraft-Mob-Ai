@@ -1,6 +1,8 @@
 # GitHub Actions Workflows
 
-This directory contains automated workflows for building and releasing the mod.
+This directory contains automated workflows for building and releasing both Forge and Fabric variants from one repository.
+
+Every build workflow checks the shared language files and compiles the root Forge project plus the independent `fabric/` project. Both use the root mod version and assets. Separate artifacts identify the loader; tag releases attach both variants. See [multi-loader maintenance](../../docs/MULTI_LOADER.md) for the layout and commands.
 
 ## Workflows
 

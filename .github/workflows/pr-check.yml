@@ -34,6 +34,9 @@ jobs:
     
     - name: Test build
       run: ./gradlew build --no-daemon
+
+    - name: Check and build Fabric
+      run: bash fabric/gradlew -p fabric check build --no-daemon
     
     - name: Comment PR with build status
       if: always()

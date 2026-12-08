@@ -3,6 +3,8 @@
 **Real machine learning for Minecraft mob behavior.**  
 Mobs learn tactics and adapt in real-time using Double DQN reinforcement learning. Optional federated learning shares knowledge across all servers globally.
 
+**Forge and Fabric now live in this repository.** Forge sources remain in `src/`; the Fabric port is in `fabric/`. Both build from the same version in `gradle.properties` and publish separate JARs. See [multi-loader maintenance](docs/MULTI_LOADER.md) for the layout, compatibility, and migration details.
+
 [![Minecraft Version](https://img.shields.io/badge/Minecraft-1.20.1-brightgreen.svg)](https://minecraft.net)
 [![Forge Version](https://img.shields.io/badge/Forge-47.4.0+-orange.svg)](https://files.minecraftforge.net)
 [![Java Version](https://img.shields.io/badge/Java-17-blue.svg)](https://openjdk.org)
@@ -12,7 +14,7 @@ Mobs learn tactics and adapt in real-time using Double DQN reinforcement learnin
 
 ## 🚀 Quick Start
 
-1. **Download**: Get the latest Forge release jar from [releases](https://github.com/smokydastona/Adaptive-Minecraft-Mob-Ai/releases)
+1. **Download**: Get the JAR matching your loader (Forge or Fabric) from [releases](https://github.com/smokydastona/Adaptive-Minecraft-Mob-Ai/releases); install only one variant
 2. **Install**: Drop in your server's `mods/` folder (server-side only, no client required)
 3. **Play**: ML starts learning immediately, federation syncs automatically
 
@@ -66,12 +68,12 @@ That's it. Mobs adapt to player tactics and optionally share knowledge globally.
 
 ### Requirements
 - **Minecraft 1.20.1**  
-- **Forge 47.4.0+** (or compatible)  
+- **Forge 47.4.0+**, or **Fabric Loader 0.16.10+ with Fabric API 0.92.6+1.20.1**
 - **Java 17**  
 - **4-6GB RAM recommended** (for ML training)
 
 ### Steps
-1. Download latest release `-all.jar` file  
+1. Download the release JAR matching your loader (Fabric JAR names include `-Fabric-`)
 2. Place in server `mods/` folder  
 3. Start server (DJL/PyTorch libraries bundled)  
 4. Configure `config/adaptivemobai-common.toml` (optional)
@@ -158,6 +160,7 @@ See [docs/PERFORMANCE_AND_SAFEGUARDS.md](docs/PERFORMANCE_AND_SAFEGUARDS.md) for
 | [MOD_COMPATIBILITY.md](docs/MOD_COMPATIBILITY.md) | Other mod integrations |
 | [SUPPORTED_MOBS.md](docs/SUPPORTED_MOBS.md) | Full mob type list |
 | [RESEARCH_SOURCES.md](docs/RESEARCH_SOURCES.md) | Source ecosystem and repeatable research workflow |
+| [MULTI_LOADER.md](docs/MULTI_LOADER.md) | Forge/Fabric layout, builds, and migration |
 
 ---
 
@@ -179,6 +182,8 @@ cd Adaptive-Minecraft-Mob-Ai
 
 ### Contributing
 See [.github/copilot-instructions.md](.github/copilot-instructions.md) for architecture and workflow.
+
+Forge and Fabric remain independent builds to preserve their loader-specific behavior. Do not assume feature parity: the new `/amai quest` commands and melee path-refresh change currently apply to Forge only. Loader-neutral changes should be considered for both implementations; see [MULTI_LOADER.md](docs/MULTI_LOADER.md).
 
 ---
 
