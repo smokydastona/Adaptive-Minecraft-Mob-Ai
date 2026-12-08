@@ -10,6 +10,7 @@ Both Minecraft 1.20.1 loader variants are maintained in this repository. They pr
 | `fabric/src/`, `fabric/build.gradle`, `fabric/settings.gradle`, Fabric Gradle wrapper | Fabric implementation and build |
 | `companion/forge/`, `companion/fabric/` | Independent optional client companion builds |
 | `companion/client-shared/`, `companion/shared/`, `companion/server-shared/` | Shared companion UI and server snapshot code |
+| `ai-core/` | Loader-independent replay storage and shared behavioral tests |
 | `gradle.properties` | Canonical mod version for both variants |
 | `fabric/gradle.properties` | Fabric Minecraft, loader, and API dependency versions |
 | `src/main/resources/assets/` | Shared assets and translations, packaged by both builds |

@@ -1,6 +1,7 @@
 package com.minecraft.gancity.ai;
 
 import com.minecraft.gancity.ml.*;
+import com.minecraft.gancity.core.ReplayMemory;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
@@ -18,13 +19,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * 2. Output caching (80% CPU reduction)
  * 3. Shared global model (prevents OOM with many mobs)
  * 4. Rate limiting (smooth load distribution)
- * 5. Object pooling (reduces GC pressure)
+ * 5. Bounded replay storage
  */
 public class PerformanceOptimizer {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     // === CRITICAL FIX #1: Single background training thread ===
-    private static final ExecutorService TRAINING_POOL = Executors.newSingleThreadExecutor(r -> {
+    private final ExecutorService trainingPool = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "MobAI-Training");
         t.setDaemon(true);  // Don't prevent JVM shutdown
         t.setPriority(Thread.MIN_PRIORITY);  // Don't interfere with game thread
@@ -63,13 +64,9 @@ public class PerformanceOptimizer {
     private final AtomicInteger pendingTrainingTasks = new AtomicInteger(0);
     private static final int MAX_PENDING_TASKS = 5;  // Prevent queue buildup
 
-    // === CRITICAL FIX #5: Experience object pool ===
-    private static final int POOL_SIZE = 1000;
-    private final Queue<ExperiencePooled> experiencePool = new ConcurrentLinkedQueue<>();
-
-    // === CRITICAL FIX #6: Fixed-size replay buffer (ring buffer) ===
+    // === Fixed-size replay buffer ===
     private static final int MAX_REPLAY_SIZE = 10000;  // Never more than this
-    private final ConcurrentLinkedQueue<ExperiencePooled> replayBuffer = new ConcurrentLinkedQueue<>();
+    private final ReplayMemory replayBuffer = new ReplayMemory(MAX_REPLAY_SIZE);
 
     // === Performance metrics ===
     private final AtomicLong totalPredictions = new AtomicLong(0);
@@ -80,10 +77,6 @@ public class PerformanceOptimizer {
     private final Map<String, PlayerCombatContext> playerContexts = new ConcurrentHashMap<>();
 
     public PerformanceOptimizer() {
-        // Pre-populate experience pool
-        for (int i = 0; i < POOL_SIZE; i++) {
-            experiencePool.offer(new ExperiencePooled());
-        }
         LOGGER.info("Performance Optimizer initialized - Background training enabled");
     }
 
@@ -110,15 +103,20 @@ public class PerformanceOptimizer {
         if (tick % TRAINING_INTERVAL_TICKS == 0 && pendingTrainingTasks.get() < MAX_PENDING_TASKS) {
             pendingTrainingTasks.incrementAndGet();
 
-            TRAINING_POOL.submit(() -> {
-                try {
-                    performBackgroundTraining();
-                } catch (Exception e) {
-                    LOGGER.error("Training error (non-fatal): {}", e.getMessage());
-                } finally {
-                    pendingTrainingTasks.decrementAndGet();
-                }
-            });
+            try {
+                trainingPool.submit(() -> {
+                    try {
+                        performBackgroundTraining();
+                    } catch (Exception e) {
+                        LOGGER.error("Training error (non-fatal)", e);
+                    } finally {
+                        pendingTrainingTasks.decrementAndGet();
+                    }
+                });
+            } catch (RejectedExecutionException e) {
+                pendingTrainingTasks.decrementAndGet();
+                LOGGER.warn("Training task rejected because the optimizer is shutting down");
+            }
         }
     }
 
@@ -153,33 +151,10 @@ public class PerformanceOptimizer {
     }
 
     /**
-     * Record experience using object pooling
-     * CRITICAL: Prevents GC pressure from creating thousands of objects
+     * Record an experience with independent state arrays.
      */
     public void recordExperience(float[] state, int action, float reward, float[] nextState, boolean done) {
-        // Get from pool or create new
-        ExperiencePooled exp = experiencePool.poll();
-        if (exp == null) {
-            exp = new ExperiencePooled();
-        }
-
-        // Reuse existing arrays to avoid allocation
-        exp.setState(state);
-        exp.setAction(action);
-        exp.setReward(reward);
-        exp.setNextState(nextState);
-        exp.setDone(done);
-
-        // Add to replay buffer (ring buffer behavior)
-        replayBuffer.offer(exp);
-
-        // CRITICAL: Enforce max size to prevent OOM
-        while (replayBuffer.size() > MAX_REPLAY_SIZE) {
-            ExperiencePooled old = replayBuffer.poll();
-            if (old != null) {
-                experiencePool.offer(old);  // Return to pool for reuse
-            }
-        }
+        replayBuffer.add(state, action, reward, nextState, done);
     }
 
     /**
@@ -192,25 +167,13 @@ public class PerformanceOptimizer {
         }
 
         // Sample batch from replay buffer
-        List<ExperiencePooled> batch = new ArrayList<>(32);
-        Iterator<ExperiencePooled> it = replayBuffer.iterator();
-        Random random = new Random();
-
-        for (int i = 0; i < 32 && it.hasNext(); i++) {
-            if (random.nextFloat() < 0.1f || batch.size() < 32) {  // Sample ~10% or fill to 32
-                batch.add(it.next());
-            }
-            it.next();  // Skip some for variety
-        }
-
-        if (batch.size() < 16) {
-            return;  // Not enough data
-        }
+        List<ReplayMemory.Experience> batch = replayBuffer.sample(32, ThreadLocalRandom.current());
+        if (batch.isEmpty()) return;
 
         // Convert to format expected by Double DQN
         java.util.List<com.minecraft.gancity.ml.PrioritizedReplayBuffer.Experience> experiences = batch.stream()
             .map(exp -> new com.minecraft.gancity.ml.PrioritizedReplayBuffer.Experience(
-                exp.state, exp.action, exp.reward, exp.nextState, exp.done
+                exp.state(), exp.action(), exp.reward(), exp.nextState(), exp.done()
             ))
             .collect(java.util.stream.Collectors.toList());
 
@@ -254,51 +217,16 @@ public class PerformanceOptimizer {
      * Shutdown training thread (call on server shutdown)
      */
     public void shutdown() {
-        TRAINING_POOL.shutdown();
+        trainingPool.shutdown();
         try {
-            if (!TRAINING_POOL.awaitTermination(5, TimeUnit.SECONDS)) {
-                TRAINING_POOL.shutdownNow();
+            if (!trainingPool.awaitTermination(5, TimeUnit.SECONDS)) {
+                trainingPool.shutdownNow();
             }
         } catch (InterruptedException e) {
-            TRAINING_POOL.shutdownNow();
+            trainingPool.shutdownNow();
             Thread.currentThread().interrupt();
         }
         LOGGER.info("Performance Optimizer shut down - Final stats: {}", getPerformanceStats());
-    }
-
-    // === Pooled experience object (reusable) ===
-    private static class ExperiencePooled {
-        float[] state;
-        int action;
-        float reward;
-        float[] nextState;
-        boolean done;
-
-        void setState(float[] state) {
-            if (this.state == null || this.state.length != state.length) {
-                this.state = new float[state.length];
-            }
-            System.arraycopy(state, 0, this.state, 0, state.length);
-        }
-
-        void setAction(int action) {
-            this.action = action;
-        }
-
-        void setReward(float reward) {
-            this.reward = reward;
-        }
-
-        void setNextState(float[] nextState) {
-            if (this.nextState == null || this.nextState.length != nextState.length) {
-                this.nextState = new float[nextState.length];
-            }
-            System.arraycopy(nextState, 0, this.nextState, 0, nextState.length);
-        }
-
-        void setDone(boolean done) {
-            this.done = done;
-        }
     }
 
     /**

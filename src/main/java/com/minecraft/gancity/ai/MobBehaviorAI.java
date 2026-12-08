@@ -2335,12 +2335,7 @@ public class MobBehaviorAI {
      * Save the trained ML model (call on server shutdown)
      */
     public void saveModel() {
-        // Shutdown performance optimizer gracefully
-        if (performanceOptimizer != null) {
-            performanceOptimizer.shutdown();
-        }
-        // Models are saved automatically during training
-        LOGGER.info("ML systems persisted");
+        LOGGER.debug("Model persistence requires further implementation");
     }
 
     /**
@@ -2348,6 +2343,9 @@ public class MobBehaviorAI {
      */
     public void shutdown() {
         saveModel();
+        if (performanceOptimizer != null) {
+            performanceOptimizer.shutdown();
+        }
 
         if (federatedLearning != null) {
             try {

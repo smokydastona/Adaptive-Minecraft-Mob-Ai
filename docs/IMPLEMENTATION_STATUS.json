@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "description": "Evidence is reported separately for each loader and runtime. Status values: NOT_STARTED, INVESTIGATING, IMPLEMENTED, UNIT_TESTED, INTEGRATION_TESTED, RUNTIME_VERIFIED, BLOCKED, DEFERRED.",
+  "tasks": [
+    {
+      "id": "P0-AUDIT",
+      "priority": "P0",
+      "description": "Repository audit and feature inventory",
+      "status": "INVESTIGATING",
+      "files": ["docs/audit/INITIAL_AUDIT.md", "docs/audit/FEATURE_VERIFICATION_MATRIX.md"],
+      "evidence": "Preliminary inventory only; all tracked files and features have not been independently reviewed.",
+      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+    },
+    {
+      "id": "P0-REPLAY",
+      "priority": "P0",
+      "description": "Bounded replay sampling and experience ownership",
+      "status": "IMPLEMENTED",
+      "files": ["ai-core/src/main/java/com/minecraft/gancity/core/ReplayMemory.java", "ai-core/src/test/java/com/minecraft/gancity/core/ReplayMemoryTest.java", "src/main/java/com/minecraft/gancity/ai/PerformanceOptimizer.java", "fabric/src/main/java/com/minecraft/gancity/ai/PerformanceOptimizer.java"],
+      "evidence": "Shared JUnit tests added; Actions execution pending.",
+      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+    },
+    {
+      "id": "P0-LIFECYCLE",
+      "priority": "P0",
+      "description": "Avoid stopping the training executor on autosave and isolate instances",
+      "status": "IMPLEMENTED",
+      "files": ["src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java"],
+      "evidence": "Code changed on both loaders; lifecycle and integrated-server restart tests remain necessary.",
+      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+    },
+    {
+      "id": "P0-MODEL",
+      "priority": "P0",
+      "description": "Model training correctness, inference concurrency, and checkpoint recovery",
+      "status": "INVESTIGATING",
+      "files": ["src/main/java/com/minecraft/gancity/ml/DoubleDQN.java", "fabric/src/main/java/com/minecraft/gancity/ml/DoubleDQN.java"],
+      "evidence": "trainBatch computes TD errors without an optimizer step; safe model publication and persistence are not established.",
+      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+    },
+    {
+      "id": "P0-FEDERATION",
+      "priority": "P0",
+      "description": "Validate and protect federation inputs",
+      "status": "INVESTIGATING",
+      "files": ["cloudflare-worker/src/FederationCoordinator.js"],
+      "evidence": "Upload validation and bootstrap handling require a full compatibility and security review; production deployment not tested.",
+      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+    },
+    {
+      "id": "P1-PARITY-PERFORMANCE-CI",
+      "priority": "P1",
+      "description": "Runtime parity, entity performance, persistence and release hardening",
+      "status": "NOT_STARTED",
+      "files": ["docs/MULTI_LOADER.md"],
+      "evidence": "Existing build success does not establish runtime parity, recovery, or performance.",
+      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+    }
+  ]
+}

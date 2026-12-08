@@ -26,7 +26,9 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 sourceSets.main.java {
     srcDir '../companion/shared/src/main/java'
     srcDir '../companion/server-shared/src/main/java'
+    srcDir '../ai-core/src/main/java'
 }
+sourceSets.test.java { srcDir '../ai-core/src/test/java' }
 
 repositories {
     maven { url 'https://maven.fabricmc.net/' }
@@ -42,6 +44,7 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
@@ -126,3 +129,4 @@ publishing {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
+tasks.named('test') { useJUnitPlatform() }
