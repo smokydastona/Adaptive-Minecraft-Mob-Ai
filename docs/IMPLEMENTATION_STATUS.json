@@ -44,7 +44,7 @@
       "description": "Validate and protect federation inputs",
       "status": "INVESTIGATING",
       "files": ["cloudflare-worker/src/FederationCoordinator.js", "cloudflare-worker/src/uploadValidation.js", "cloudflare-worker/test/upload.test.mjs"],
-      "evidence": "Model uploads have bounded schema checks and same-round bootstrap replay rejection tested through the mocked Worker path; contributor authentication, other routes and production deployment remain unverified.",
+      "evidence": "Actions run 48148261938 passed three mocked Worker-path tests for upload bounds, duplicate rejection and namespaced aggregation. Contributor authentication, other routes and production deployment remain unverified.",
       "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
     },
     {
