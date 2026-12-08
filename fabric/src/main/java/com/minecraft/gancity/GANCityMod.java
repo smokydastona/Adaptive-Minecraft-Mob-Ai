@@ -217,8 +217,15 @@ public class GANCityMod {
     public static void onServerStopping() {
         LOGGER.info("MCA AI Enhanced - Server stopping, flushing AI services...");
 
-        if (mobBehaviorAI != null) {
-            mobBehaviorAI.shutdown();
+        try {
+            if (mobBehaviorAI != null) {
+                mobBehaviorAI.shutdown();
+            }
+        } finally {
+            mobBehaviorAI = null;
+            federationInitialized = false;
+            tickCounter = 0;
+            lastSaveTime = 0;
         }
     }
 

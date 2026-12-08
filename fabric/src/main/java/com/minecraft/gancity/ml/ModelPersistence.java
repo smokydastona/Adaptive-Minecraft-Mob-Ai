@@ -1,452 +1,445 @@
 package com.minecraft.gancity.ml;
 
+import ai.djl.MalformedModelException;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
-import java.io.*;
-import java.nio.file.*;
-import java.util.*;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.OutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-/**
- * Model Persistence System - Save/load ML models across restarts
- * Inspired by AI-Player's Q-table persistence with launcher detection
- *
- * Features:
- * - Auto-save models periodically
- * - Load pre-trained models on startup
- * - Transfer learning support
- * - Compression for smaller file sizes
- * - Backup system for safety
- */
-@SuppressWarnings("unused")
+/** Persists neural-network checkpoints, replay experiences, and tactic statistics. */
 public class ModelPersistence {
     private static final Logger LOGGER = LogUtils.getLogger();
-
-    // Paths
     private static final String MODEL_DIR = "models/ai_enhanced";
-    private static final String BACKUP_DIR = "models/ai_enhanced/backups";
-    private static final String DOUBLE_DQN_FILE = "double_dqn_policy.model";
-    private static final String TARGET_NETWORK_FILE = "double_dqn_target.model";
+    private static final String CHECKPOINT_DIR = "double_dqn";
     private static final String REPLAY_BUFFER_FILE = "prioritized_replay.dat";
     private static final String KNOWLEDGE_BASE_FILE = "tactic_knowledge.dat";
     private static final String METADATA_FILE = "model_metadata.properties";
-
-    // Configuration
-    private static final long AUTO_SAVE_INTERVAL = 600000; // 10 minutes
+    private static final int REPLAY_MAGIC = 0x414D4152;
+    private static final int REPLAY_VERSION = 1;
+    private static final int MAX_PERSISTED_REPLAY_CAPACITY = 100_000;
     private static final int MAX_BACKUPS = 5;
-    private static final boolean COMPRESS_MODELS = true;
+    private static final long AUTO_SAVE_INTERVAL = 600_000L;
 
-    private long lastSaveTime = 0;
     private final Path modelDirectory;
     private final Path backupDirectory;
+    private long lastSaveTime;
 
     public ModelPersistence() {
-        // Initialize directories
-        this.modelDirectory = detectModelPath();
-        this.backupDirectory = modelDirectory.resolve("backups");
+        this(detectModelPath());
+    }
 
+    public ModelPersistence(Path modelDirectory) {
+        this.modelDirectory = modelDirectory.toAbsolutePath().normalize();
+        this.backupDirectory = this.modelDirectory.resolve("backups");
         try {
-            Files.createDirectories(modelDirectory);
-            Files.createDirectories(backupDirectory);
-            LOGGER.info("Model persistence initialized at: {}", modelDirectory);
+            Files.createDirectories(this.backupDirectory);
+            LOGGER.info("Model persistence initialized at: {}", this.modelDirectory);
         } catch (IOException e) {
-            LOGGER.error("Failed to create model directories", e);
+            throw new IllegalStateException("Failed to create model directories", e);
         }
     }
 
-    /**
-     * Detect appropriate model path based on environment
-     */
-    private Path detectModelPath() {
-        // Check for common Minecraft launcher directories
+    private static Path detectModelPath() {
         String userHome = System.getProperty("user.home");
         Path[] possiblePaths = {
-            // Vanilla Minecraft
-            Paths.get(userHome, ".minecraft", MODEL_DIR),
-            // Modrinth App
-            Paths.get(userHome, ".modrinth", "profiles", "default", MODEL_DIR),
-            // Prism Launcher
-            Paths.get(userHome, ".local", "share", "PrismLauncher", "instances", MODEL_DIR),
-            // MultiMC
-            Paths.get(userHome, ".multimc", "instances", MODEL_DIR),
-            // CurseForge
-            Paths.get(userHome, "curseforge", "minecraft", "Instances", MODEL_DIR),
-            // ATLauncher
-            Paths.get(userHome, "ATLauncher", "instances", MODEL_DIR),
-            // Fallback: current directory
-            Paths.get(MODEL_DIR)
+                Path.of(userHome, ".minecraft", MODEL_DIR),
+                Path.of(userHome, ".modrinth", "profiles", "default", MODEL_DIR),
+                Path.of(userHome, ".local", "share", "PrismLauncher", "instances", MODEL_DIR),
+                Path.of(userHome, ".multimc", "instances", MODEL_DIR),
+                Path.of(userHome, "curseforge", "minecraft", "Instances", MODEL_DIR),
+                Path.of(userHome, "ATLauncher", "instances", MODEL_DIR),
+                Path.of(MODEL_DIR)
         };
-
-        // Try to find existing model directory
         for (Path path : possiblePaths) {
             if (Files.exists(path)) {
                 LOGGER.info("Found existing model directory: {}", path);
                 return path;
             }
         }
-
-        // Default to vanilla Minecraft path
         LOGGER.info("Using default model directory: {}", possiblePaths[0]);
         return possiblePaths[0];
     }
 
-    /**
-     * Get the model directory path (public accessor for federated learning)
-     */
     public Path getModelPath() {
         return modelDirectory;
     }
 
-    /**
-     * Save DoubleDQN model
-     * CRITICAL FIX: Atomic write with .tmp -> rename pattern
-     */
+    public Path getModelDirectory() {
+        return modelDirectory;
+    }
+
     public void saveDoubleDQN(DoubleDQN dqn) {
-        if (dqn == null) {
-            return;
-        }
-
+        if (dqn == null) return;
+        Path checkpoint = modelDirectory.resolve(CHECKPOINT_DIR);
+        Path staging = modelDirectory.resolve(CHECKPOINT_DIR + ".staging");
+        Path previous = modelDirectory.resolve(CHECKPOINT_DIR + ".previous");
         try {
-            Path policyPath = modelDirectory.resolve(DOUBLE_DQN_FILE);
-            Path targetPath = modelDirectory.resolve(TARGET_NETWORK_FILE);
-
-            // Write to .tmp files first
-            Path tmpDir = modelDirectory.resolve("tmp");
-            Files.createDirectories(tmpDir);
-
-            try {
-                // Save both policy and target networks to temp directory
-                dqn.save(tmpDir);
-
-                // Atomic move from tmp to final location
-                Path tmpPolicy = tmpDir.resolve(DOUBLE_DQN_FILE);
-                Path tmpTarget = tmpDir.resolve(TARGET_NETWORK_FILE);
-
-                if (Files.exists(tmpPolicy)) {
-                    Files.move(tmpPolicy, policyPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                }
-                if (Files.exists(tmpTarget)) {
-                    Files.move(tmpTarget, targetPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                }
-
-            } finally {
-                // Cleanup temp directory
-                deleteDirectory(tmpDir);
+            deleteTree(staging);
+            Files.createDirectories(staging);
+            dqn.save(staging);
+            if (!hasModelArtifacts(staging, "policy") || !hasModelArtifacts(staging, "target")) {
+                throw new IOException("DJL did not produce both policy and target checkpoint artifacts");
             }
-
-            LOGGER.info("Saved DoubleDQN model to {}", modelDirectory);
+            writeCheckpointMetadata(staging);
+            createBackup();
+            deleteTree(previous);
+            if (Files.exists(checkpoint)) move(checkpoint, previous);
+            try {
+                move(staging, checkpoint);
+            } catch (IOException e) {
+                if (!Files.exists(checkpoint) && Files.exists(previous)) move(previous, checkpoint);
+                throw e;
+            }
+            deleteTree(previous);
             updateMetadata("double_dqn", System.currentTimeMillis());
-
+            LOGGER.info("Saved DoubleDQN checkpoint to {}", checkpoint);
         } catch (IOException e) {
-            LOGGER.error("Failed to save DoubleDQN model", e);
-        }
-    }
-
-    /**
-     * Load DoubleDQN model
-     */
-    public void loadDoubleDQN(DoubleDQN dqn) {
-        if (dqn == null) {
-            return;
-        }
-
-        Path modelPath = modelDirectory.resolve(DOUBLE_DQN_FILE);
-
-        try {
-            if (!Files.exists(modelPath)) {
-                LOGGER.info("No saved DoubleDQN model found, starting fresh");
-                return;
-            }
-
-            dqn.load(modelDirectory);
-
-            LOGGER.info("✅ Loaded DoubleDQN model from {}", modelDirectory);
-
-        } catch (IOException | ai.djl.MalformedModelException e) {
-            LOGGER.error("❌ Failed to load DoubleDQN model - model may be corrupted. Deleting and starting fresh.", e);
-            // Delete corrupted model file to prevent future load attempts
+            throw new IllegalStateException("Failed to save DoubleDQN checkpoint", e);
+        } finally {
             try {
-                Files.deleteIfExists(modelPath);
-                LOGGER.info("Deleted corrupted model file: {}", modelPath);
-            } catch (IOException deleteError) {
-                LOGGER.warn("Could not delete corrupted model: {}", deleteError.getMessage());
+                deleteTree(staging);
+            } catch (IOException e) {
+                LOGGER.warn("Failed to remove staged model checkpoint {}", staging, e);
             }
-            // Re-throw to trigger ML disable in parent
-            throw new RuntimeException("Model load failed", e);
         }
     }
 
-    /**
-     * Save prioritized replay buffer
-     */
+    public void loadDoubleDQN(DoubleDQN dqn) {
+        if (dqn == null) return;
+        Path checkpoint = modelDirectory.resolve(CHECKPOINT_DIR);
+        if (!Files.exists(checkpoint)) {
+            LOGGER.info("No saved DoubleDQN checkpoint found, starting fresh");
+            return;
+        }
+        try {
+            dqn.load(checkpoint);
+            LOGGER.info("Loaded DoubleDQN checkpoint from {}", checkpoint);
+        } catch (IOException | MalformedModelException currentError) {
+            LOGGER.error("Current DoubleDQN checkpoint is invalid; trying backups", currentError);
+            for (Path backup : listBackups()) {
+                Path backupCheckpoint = backup.resolve(CHECKPOINT_DIR);
+                if (!Files.isDirectory(backupCheckpoint)) continue;
+                try {
+                    dqn.load(backupCheckpoint);
+                    LOGGER.warn("Recovered DoubleDQN checkpoint from {}", backupCheckpoint);
+                    return;
+                } catch (IOException | MalformedModelException backupError) {
+                    LOGGER.warn("Skipping invalid model backup {}", backupCheckpoint, backupError);
+                }
+            }
+            throw new IllegalStateException("No valid DoubleDQN checkpoint or backup could be loaded", currentError);
+        }
+    }
+
     public void saveReplayBuffer(PrioritizedReplayBuffer buffer) {
-        if (buffer == null) {
-            return;
-        }
-
+        if (buffer == null) return;
+        Path destination = modelDirectory.resolve(REPLAY_BUFFER_FILE);
+        Path staging = destination.resolveSibling(destination.getFileName() + ".tmp");
+        List<PrioritizedReplayBuffer.Experience> experiences = buffer.snapshot();
         try {
-            Path bufferPath = modelDirectory.resolve(REPLAY_BUFFER_FILE);
-
-            try (ObjectOutputStream oos = createOutputStream(bufferPath)) {
-                // Save buffer size and experiences
-                oos.writeInt(buffer.size());
-
-                // Note: Full buffer serialization would require
-                // implementing Serializable on Experience class
-                LOGGER.info("Saved replay buffer metadata");
+            Files.createDirectories(modelDirectory);
+            try (DataOutputStream output = new DataOutputStream(new BufferedOutputStream(
+                    new GZIPOutputStream(Files.newOutputStream(staging))))) {
+                output.writeInt(REPLAY_MAGIC);
+                output.writeInt(REPLAY_VERSION);
+                output.writeInt(buffer.capacity());
+                output.writeInt(experiences.size());
+                for (PrioritizedReplayBuffer.Experience experience : experiences) {
+                    float[] state = experience.state();
+                    float[] nextState = experience.nextState();
+                    output.writeInt(state.length);
+                    for (float value : state) output.writeFloat(value);
+                    output.writeInt(experience.action());
+                    output.writeFloat(experience.reward());
+                    output.writeInt(nextState.length);
+                    for (float value : nextState) output.writeFloat(value);
+                    output.writeBoolean(experience.done());
+                }
             }
-
+            move(staging, destination);
             updateMetadata("replay_buffer", System.currentTimeMillis());
-
+            LOGGER.info("Saved {} replay experiences", experiences.size());
         } catch (IOException e) {
-            LOGGER.error("Failed to save replay buffer", e);
+            throw new IllegalStateException("Failed to save replay buffer", e);
+        } finally {
+            try {
+                Files.deleteIfExists(staging);
+            } catch (IOException e) {
+                LOGGER.warn("Failed to remove staged replay file {}", staging, e);
+            }
         }
     }
 
-    /**
-     * Save tactic knowledge base
-     */
-    public void saveKnowledgeBase(TacticKnowledgeBase kb) {
-        if (kb == null) {
+    public void loadReplayBuffer(PrioritizedReplayBuffer buffer) {
+        if (buffer == null) return;
+        Path path = modelDirectory.resolve(REPLAY_BUFFER_FILE);
+        if (!Files.exists(path)) {
+            restoreReplayBufferFromBackup(buffer);
             return;
         }
-
         try {
-            Path kbPath = modelDirectory.resolve(KNOWLEDGE_BASE_FILE);
-
-            try (ObjectOutputStream oos = createOutputStream(kbPath)) {
-                Map<String, Object> stats = kb.getStats();
-                oos.writeObject(stats);
-
-                LOGGER.info("Saved knowledge base with {} tactics", stats.get("total_tactics"));
+            buffer.restore(readReplayBuffer(path));
+            LOGGER.info("Loaded {} replay experiences", buffer.size());
+        } catch (IOException | RuntimeException currentError) {
+            LOGGER.error("Current replay buffer is invalid; trying backups", currentError);
+            if (!restoreReplayBufferFromBackup(buffer)) {
+                if (isLegacyReplayMetadata(path)) {
+                    LOGGER.warn("Legacy replay file contains only a count; starting with an empty replay buffer");
+                    return;
+                }
+                throw new IllegalStateException("No valid replay buffer or backup could be loaded", currentError);
             }
-
-            updateMetadata("knowledge_base", System.currentTimeMillis());
-
-        } catch (IOException e) {
-            LOGGER.error("Failed to save knowledge base", e);
         }
     }
 
-    /**
-     * Auto-save check (call periodically from main loop)
-     */
-    public boolean shouldAutoSave() {
-        long currentTime = System.currentTimeMillis();
-
-        if (currentTime - lastSaveTime >= AUTO_SAVE_INTERVAL) {
-            lastSaveTime = currentTime;
-            return true;
+    private boolean restoreReplayBufferFromBackup(PrioritizedReplayBuffer buffer) {
+        for (Path backup : listBackups()) {
+            Path backupReplay = backup.resolve(REPLAY_BUFFER_FILE);
+            if (!Files.isRegularFile(backupReplay)) continue;
+            try {
+                buffer.restore(readReplayBuffer(backupReplay));
+                LOGGER.warn("Recovered replay buffer from {}", backupReplay);
+                return true;
+            } catch (IOException | RuntimeException backupError) {
+                LOGGER.warn("Skipping invalid replay backup {}", backupReplay, backupError);
+            }
         }
-
         return false;
     }
 
-    /**
-     * Save all models with backup
-     */
+    private static boolean isLegacyReplayMetadata(Path path) {
+        try (ObjectInputStream input = new ObjectInputStream(new GZIPInputStream(Files.newInputStream(path)))) {
+            int count = input.readInt();
+            return count >= 0 && count <= 1_000_000 && input.read() == -1;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private static List<PrioritizedReplayBuffer.Experience> readReplayBuffer(Path path) throws IOException {
+        try (DataInputStream input = new DataInputStream(new BufferedInputStream(
+                new GZIPInputStream(Files.newInputStream(path))))) {
+            if (input.readInt() != REPLAY_MAGIC || input.readInt() != REPLAY_VERSION) {
+                throw new IOException("Unsupported replay buffer format");
+            }
+            int savedCapacity = input.readInt();
+            if (savedCapacity <= 0 || savedCapacity > MAX_PERSISTED_REPLAY_CAPACITY) {
+                throw new IOException("Invalid replay buffer capacity");
+            }
+            int count = input.readInt();
+            if (count < 0 || count > savedCapacity) throw new IOException("Invalid replay experience count");
+            List<PrioritizedReplayBuffer.Experience> experiences = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                float[] state = readState(input);
+                int action = input.readInt();
+                float reward = input.readFloat();
+                float[] nextState = readState(input);
+                boolean done = input.readBoolean();
+                if (state.length != DoubleDQN.INPUT_SIZE || nextState.length != DoubleDQN.INPUT_SIZE ||
+                        action < 0 || action >= DoubleDQN.ACTION_COUNT || !Float.isFinite(reward)) {
+                    throw new IOException("Invalid replay experience at index " + i);
+                }
+                experiences.add(new PrioritizedReplayBuffer.Experience(state, action, reward, nextState, done));
+            }
+            if (input.read() != -1) throw new IOException("Replay file contains trailing data");
+            return experiences;
+        }
+    }
+
+    private static float[] readState(DataInputStream input) throws IOException {
+        int length = input.readInt();
+        if (length != DoubleDQN.INPUT_SIZE) throw new IOException("Invalid state vector length");
+        float[] state = new float[length];
+        for (int i = 0; i < length; i++) {
+            state[i] = input.readFloat();
+            if (!Float.isFinite(state[i])) throw new IOException("State vector contains a non-finite value");
+        }
+        return state;
+    }
+
+    public void saveKnowledgeBase(TacticKnowledgeBase kb) {
+        if (kb == null) return;
+        Path path = modelDirectory.resolve(KNOWLEDGE_BASE_FILE);
+        try {
+            Files.createDirectories(modelDirectory);
+            try (ObjectOutputStream output = createOutputStream(path)) {
+                Map<String, Object> stats = kb.getStats();
+                output.writeObject(stats);
+                LOGGER.info("Saved knowledge base with {} tactics", stats.get("total_tactics"));
+            }
+            updateMetadata("knowledge_base", System.currentTimeMillis());
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to save tactic knowledge base", e);
+        }
+    }
+
+    public boolean shouldAutoSave() {
+        return System.currentTimeMillis() - lastSaveTime >= AUTO_SAVE_INTERVAL;
+    }
+
     public void saveAll(DoubleDQN dqn, PrioritizedReplayBuffer buffer, TacticKnowledgeBase kb) {
-        LOGGER.info("Starting full model save...");
-
-        // Create backup of existing models
-        createBackup();
-
-        // Save models
+        LOGGER.info("Starting full model save");
         saveDoubleDQN(dqn);
         saveReplayBuffer(buffer);
         saveKnowledgeBase(kb);
-
-        // Update save time
         lastSaveTime = System.currentTimeMillis();
-
         LOGGER.info("Model save completed");
     }
 
-    /**
-     * Load all models
-     */
     public void loadAll(DoubleDQN dqn, PrioritizedReplayBuffer buffer, TacticKnowledgeBase kb) {
-        LOGGER.info("Loading saved models...");
-
+        LOGGER.info("Loading saved models");
         loadDoubleDQN(dqn);
-        // Load other components as needed
-
+        loadReplayBuffer(buffer);
         LOGGER.info("Model load completed");
     }
 
-    /**
-     * Create backup of current models
-     */
-    private void createBackup() {
-        try {
-            // Generate backup name with timestamp
-            String timestamp = String.valueOf(System.currentTimeMillis());
-            Path backupDir = backupDirectory.resolve("backup_" + timestamp);
-
-            Files.createDirectories(backupDir);
-
-            // Copy all model files to backup
-            Files.list(modelDirectory)
-                .filter(path -> !path.equals(backupDirectory))
-                .filter(path -> path.toString().endsWith(".model") ||
-                               path.toString().endsWith(".dat"))
-                .forEach(path -> {
-                    try {
-                        Path target = backupDir.resolve(path.getFileName());
-                        Files.copy(path, target, StandardCopyOption.REPLACE_EXISTING);
-                    } catch (IOException e) {
-                        LOGGER.warn("Failed to backup file: {}", path, e);
-                    }
-                });
-
-            // Cleanup old backups
-            cleanupOldBackups();
-
-            LOGGER.debug("Created model backup at {}", backupDir);
-
-        } catch (IOException e) {
-            LOGGER.error("Failed to create backup", e);
-        }
-    }
-
-    /**
-     * Remove old backups keeping only MAX_BACKUPS recent
-     */
-    private void cleanupOldBackups() {
-        try {
-            List<Path> backups = new ArrayList<>();
-
-            Files.list(backupDirectory)
-                .filter(Files::isDirectory)
-                .filter(path -> path.getFileName().toString().startsWith("backup_"))
-                .forEach(backups::add);
-
-            // Sort by timestamp (newest first)
-            backups.sort((a, b) -> b.getFileName().toString().compareTo(a.getFileName().toString()));
-
-            // Remove oldest backups
-            for (int i = MAX_BACKUPS; i < backups.size(); i++) {
-                Path oldBackup = backups.get(i);
-                deleteDirectory(oldBackup);
-                LOGGER.debug("Removed old backup: {}", oldBackup);
-            }
-
-        } catch (IOException e) {
-            LOGGER.error("Failed to cleanup old backups", e);
-        }
-    }
-
-    /**
-     * Restore from latest backup
-     */
     public void restoreFromBackup() {
-        try {
-            // Find latest backup
-            Optional<Path> latestBackup = Files.list(backupDirectory)
-                .filter(Files::isDirectory)
-                .filter(path -> path.getFileName().toString().startsWith("backup_"))
-                .max((a, b) -> a.getFileName().toString().compareTo(b.getFileName().toString()));
-
-            if (!latestBackup.isPresent()) {
-                LOGGER.warn("No backups found");
+        Path current = modelDirectory.resolve(CHECKPOINT_DIR);
+        Path staging = modelDirectory.resolve(CHECKPOINT_DIR + ".restore");
+        Path previous = modelDirectory.resolve(CHECKPOINT_DIR + ".previous");
+        for (Path backup : listBackups()) {
+            Path backupCheckpoint = backup.resolve(CHECKPOINT_DIR);
+            if (!Files.isDirectory(backupCheckpoint)) continue;
+            try {
+                deleteTree(staging);
+                copyTree(backupCheckpoint, staging);
+                deleteTree(previous);
+                if (Files.exists(current)) move(current, previous);
+                move(staging, current);
+                deleteTree(previous);
+                LOGGER.info("Restored model checkpoint from {}", backupCheckpoint);
                 return;
-            }
-
-            Path backup = latestBackup.get();
-            LOGGER.info("Restoring from backup: {}", backup);
-
-            // Copy backup files to model directory
-            Files.list(backup).forEach(path -> {
-                try {
-                    Path target = modelDirectory.resolve(path.getFileName());
-                    Files.copy(path, target, StandardCopyOption.REPLACE_EXISTING);
-                } catch (IOException e) {
-                    LOGGER.error("Failed to restore file: {}", path, e);
-                }
-            });
-
-            LOGGER.info("Restore completed");
-
-        } catch (IOException e) {
-            LOGGER.error("Failed to restore from backup", e);
-        }
-    }
-
-    /**
-     * Update metadata file
-     */
-    private void updateMetadata(String component, long timestamp) {
-        Path metadataPath = modelDirectory.resolve(METADATA_FILE);
-        Properties props = new Properties();
-
-        // Load existing metadata
-        if (Files.exists(metadataPath)) {
-            try (InputStream is = Files.newInputStream(metadataPath)) {
-                props.load(is);
             } catch (IOException e) {
-                LOGGER.warn("Failed to load metadata", e);
+                if (!Files.exists(current) && Files.exists(previous)) {
+                    try {
+                        move(previous, current);
+                    } catch (IOException restoreError) {
+                        e.addSuppressed(restoreError);
+                    }
+                }
+                LOGGER.warn("Failed to restore model checkpoint from {}", backupCheckpoint, e);
             }
         }
+        LOGGER.warn("No valid model checkpoint backups were found");
+    }
 
-        // Update component timestamp
-        props.setProperty(component + ".last_save", String.valueOf(timestamp));
-        props.setProperty("version", "1.0.0");
+    private void createBackup() throws IOException {
+        Path checkpoint = modelDirectory.resolve(CHECKPOINT_DIR);
+        if (!Files.isDirectory(checkpoint)) return;
+        Files.createDirectories(backupDirectory);
+        Path backup = Files.createTempDirectory(
+                backupDirectory, "backup_" + System.currentTimeMillis() + "_");
+        copyTree(checkpoint, backup.resolve(CHECKPOINT_DIR));
+        for (String file : List.of(REPLAY_BUFFER_FILE, KNOWLEDGE_BASE_FILE, METADATA_FILE)) {
+            Path source = modelDirectory.resolve(file);
+            if (Files.isRegularFile(source)) Files.copy(source, backup.resolve(file));
+        }
+        cleanupOldBackups();
+    }
 
-        // Save metadata
-        try (OutputStream os = Files.newOutputStream(metadataPath)) {
-            props.store(os, "AI Enhanced Model Metadata");
+    private List<Path> listBackups() {
+        try (var paths = Files.list(backupDirectory)) {
+            return paths.filter(Files::isDirectory)
+                    .filter(path -> path.getFileName().toString().startsWith("backup_"))
+                    .sorted(Comparator.comparingLong(ModelPersistence::lastModified).reversed())
+                    .toList();
         } catch (IOException e) {
-            LOGGER.error("Failed to save metadata", e);
+            LOGGER.warn("Failed to list model backups", e);
+            return List.of();
         }
     }
 
-    /**
-     * Create output stream with optional compression
-     */
-    private ObjectOutputStream createOutputStream(Path path) throws IOException {
-        OutputStream os = Files.newOutputStream(path);
+    private void cleanupOldBackups() throws IOException {
+        List<Path> backups = listBackups();
+        for (int i = MAX_BACKUPS; i < backups.size(); i++) deleteTree(backups.get(i));
+    }
 
-        if (COMPRESS_MODELS) {
-            os = new GZIPOutputStream(os);
+    private static long lastModified(Path path) {
+        try {
+            return Files.getLastModifiedTime(path).toMillis();
+        } catch (IOException e) {
+            return Long.MIN_VALUE;
         }
-
-        return new ObjectOutputStream(os);
     }
 
-    /**
-     * Create input stream with optional decompression
-     */
-    private ObjectInputStream createInputStream(Path path) throws IOException {
-        InputStream is = Files.newInputStream(path);
-
-        if (COMPRESS_MODELS) {
-            is = new GZIPInputStream(is);
+    private void updateMetadata(String component, long timestamp) throws IOException {
+        Path metadata = modelDirectory.resolve(METADATA_FILE);
+        Properties properties = new Properties();
+        if (Files.exists(metadata)) {
+            try (InputStream input = Files.newInputStream(metadata)) {
+                properties.load(input);
+            }
         }
-
-        return new ObjectInputStream(is);
+        properties.setProperty(component + ".last_save", Long.toString(timestamp));
+        properties.setProperty("version", "1.1");
+        Path staging = metadata.resolveSibling(metadata.getFileName() + ".tmp");
+        try (OutputStream output = Files.newOutputStream(staging)) {
+            properties.store(output, "Adaptive Mob AI model metadata");
+        }
+        move(staging, metadata);
     }
 
-    /**
-     * Delete directory recursively
-     */
-    private void deleteDirectory(Path directory) throws IOException {
-        Files.walk(directory)
-            .sorted((a, b) -> -a.compareTo(b)) // Reverse order for deletion
-            .forEach(path -> {
-                try {
-                    Files.delete(path);
-                } catch (IOException e) {
-                    LOGGER.warn("Failed to delete: {}", path, e);
-                }
-            });
+    private static void writeCheckpointMetadata(Path checkpoint) throws IOException {
+        Properties properties = new Properties();
+        properties.setProperty("format_version", "1");
+        properties.setProperty("saved_at", Long.toString(System.currentTimeMillis()));
+        try (OutputStream output = Files.newOutputStream(checkpoint.resolve("checkpoint.properties"))) {
+            properties.store(output, "Adaptive Mob AI Double DQN checkpoint");
+        }
     }
 
-    /**
-     * Get model directory path
-     */
-    public Path getModelDirectory() {
-        return modelDirectory;
+    private static boolean hasModelArtifacts(Path directory, String prefix) throws IOException {
+        try (var paths = Files.list(directory)) {
+            return paths.anyMatch(path -> Files.isRegularFile(path) &&
+                    path.getFileName().toString().startsWith(prefix + "-"));
+        }
+    }
+
+    private static ObjectOutputStream createOutputStream(Path path) throws IOException {
+        return new ObjectOutputStream(new GZIPOutputStream(Files.newOutputStream(path)));
+    }
+
+    private static void copyTree(Path source, Path destination) throws IOException {
+        try (var paths = Files.walk(source)) {
+            for (Path path : paths.toList()) {
+                Path target = destination.resolve(source.relativize(path));
+                if (Files.isDirectory(path)) Files.createDirectories(target);
+                else Files.copy(path, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+    }
+
+    private static void move(Path source, Path destination) throws IOException {
+        try {
+            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static void deleteTree(Path path) throws IOException {
+        if (!Files.exists(path)) return;
+        try (var paths = Files.walk(path)) {
+            for (Path item : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(item);
+        }
     }
 }

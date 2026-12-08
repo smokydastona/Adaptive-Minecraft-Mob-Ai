@@ -798,8 +798,15 @@ public class GANCityMod {
         LOGGER.info("MCA AI Enhanced - Server stopping, flushing AI services...");
         CompanionNetwork.clearSubscribers();
         
-        if (mobBehaviorAI != null) {
-            mobBehaviorAI.shutdown();
+        try {
+            if (mobBehaviorAI != null) {
+                mobBehaviorAI.shutdown();
+            }
+        } finally {
+            mobBehaviorAI = null;
+            federationInitialized = false;
+            tickCounter = 0;
+            lastSaveTime = 0;
         }
     }
 

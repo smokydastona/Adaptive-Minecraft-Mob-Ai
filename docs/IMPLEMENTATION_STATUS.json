@@ -15,28 +15,28 @@
       "id": "P0-REPLAY",
       "priority": "P0",
       "description": "Bounded replay sampling and experience ownership",
-      "status": "UNIT_TESTED",
-      "files": ["ai-core/src/main/java/com/minecraft/gancity/core/ReplayMemory.java", "ai-core/src/test/java/com/minecraft/gancity/core/ReplayMemoryTest.java", "src/main/java/com/minecraft/gancity/ai/PerformanceOptimizer.java", "fabric/src/main/java/com/minecraft/gancity/ai/PerformanceOptimizer.java"],
-      "evidence": "Actions run 48146004306 verified four shared JUnit replay tests for each loader and built all four artifacts. No runtime or performance test.",
-      "forge": "UNIT_TESTED", "fabric": "UNIT_TESTED", "runtime": "NOT_STARTED"
+      "status": "IMPLEMENTED",
+      "files": ["ai-core/src/main/java/com/minecraft/gancity/ml/PrioritizedReplayBuffer.java", "ai-core/src/test/java/com/minecraft/gancity/ml/PrioritizedReplayBufferTest.java", "src/main/java/com/minecraft/gancity/ai/PerformanceOptimizer.java", "fabric/src/main/java/com/minecraft/gancity/ai/PerformanceOptimizer.java"],
+      "evidence": "Actions run 48146004306 verified the original bounded replay tests. Snapshot/restore coverage is now added; new persistence and restore behavior awaits Actions validation. No runtime or performance test.",
+      "forge": "IMPLEMENTED", "fabric": "IMPLEMENTED", "runtime": "NOT_STARTED"
     },
     {
       "id": "P0-LIFECYCLE",
       "priority": "P0",
       "description": "Avoid stopping the training executor on autosave and isolate instances",
       "status": "IMPLEMENTED",
-      "files": ["src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java"],
-      "evidence": "Both loader builds passed in Actions run 48146004306; lifecycle and integrated-server restart tests remain necessary.",
+      "files": ["src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "src/main/java/com/minecraft/gancity/GANCityMod.java", "fabric/src/main/java/com/minecraft/gancity/GANCityMod.java"],
+      "evidence": "Prior loader builds passed in Actions run 48146004306. Server-stop handlers now reset MobBehaviorAI and federation state; current restart changes await Actions and runtime verification.",
       "forge": "IMPLEMENTED", "fabric": "IMPLEMENTED", "runtime": "NOT_STARTED"
     },
     {
       "id": "P0-MODEL",
       "priority": "P0",
       "description": "Model training correctness, inference concurrency, and checkpoint recovery",
-      "status": "INVESTIGATING",
-      "files": ["src/main/java/com/minecraft/gancity/ml/DoubleDQN.java", "fabric/src/main/java/com/minecraft/gancity/ml/DoubleDQN.java"],
-      "evidence": "trainBatch computes TD errors without an optimizer step; safe model publication and persistence are not established.",
-      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+      "status": "IMPLEMENTED",
+      "files": ["ai-core/src/main/java/com/minecraft/gancity/ml/DoubleDQN.java", "ai-core/src/main/java/com/minecraft/gancity/ml/DoubleDqnMath.java", "src/main/java/com/minecraft/gancity/ml/ModelPersistence.java", "fabric/src/main/java/com/minecraft/gancity/ml/ModelPersistence.java", "src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "ai-core/src/test/java/com/minecraft/gancity/ml/DoubleDQNTest.java", "ai-core/src/test/java/com/minecraft/gancity/ml/ModelPersistenceTest.java"],
+      "evidence": "Shared implementation includes Adam optimizer steps, policy-selected/target-evaluated Double-DQN targets, read/write synchronization, DJL prefix-based atomic checkpoints, replay serialization, backup recovery, and focused tests. New tests/builds await GitHub Actions; runtime convergence remains unverified.",
+      "forge": "IMPLEMENTED", "fabric": "IMPLEMENTED", "runtime": "NOT_STARTED"
     },
     {
       "id": "P0-FEDERATION",

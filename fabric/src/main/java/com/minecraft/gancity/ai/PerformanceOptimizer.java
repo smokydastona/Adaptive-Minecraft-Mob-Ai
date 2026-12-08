@@ -1,7 +1,6 @@
 package com.minecraft.gancity.ai;
 
 import com.minecraft.gancity.ml.*;
-import com.minecraft.gancity.core.ReplayMemory;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
@@ -64,9 +63,9 @@ public class PerformanceOptimizer {
     private final AtomicInteger pendingTrainingTasks = new AtomicInteger(0);
     private static final int MAX_PENDING_TASKS = 5;  // Prevent queue buildup
 
-    // === Fixed-size replay buffer ===
-    private static final int MAX_REPLAY_SIZE = 10000;  // Never more than this
-    private final ReplayMemory replayBuffer = new ReplayMemory(MAX_REPLAY_SIZE);
+    // === Fixed-size prioritized replay buffer ===
+    private static final int MAX_REPLAY_SIZE = 10000;
+    private final PrioritizedReplayBuffer replayBuffer;
 
     // === Performance metrics ===
     private final AtomicLong totalPredictions = new AtomicLong(0);
@@ -77,6 +76,11 @@ public class PerformanceOptimizer {
     private final Map<String, PlayerCombatContext> playerContexts = new ConcurrentHashMap<>();
 
     public PerformanceOptimizer() {
+        this(new PrioritizedReplayBuffer(MAX_REPLAY_SIZE));
+    }
+
+    public PerformanceOptimizer(PrioritizedReplayBuffer replayBuffer) {
+        this.replayBuffer = Objects.requireNonNull(replayBuffer, "replayBuffer");
         LOGGER.info("Performance Optimizer initialized - Background training enabled");
     }
 
@@ -167,18 +171,15 @@ public class PerformanceOptimizer {
         }
 
         // Sample batch from replay buffer
-        List<ReplayMemory.Experience> batch = replayBuffer.sample(32, ThreadLocalRandom.current());
-        if (batch.isEmpty()) return;
+        PrioritizedReplayBuffer.SampledBatch batch = replayBuffer.sample(32);
+        if (batch.experiences.isEmpty()) return;
 
-        // Convert to format expected by Double DQN
-        java.util.List<com.minecraft.gancity.ml.PrioritizedReplayBuffer.Experience> experiences = batch.stream()
-            .map(exp -> new com.minecraft.gancity.ml.PrioritizedReplayBuffer.Experience(
-                exp.state(), exp.action(), exp.reward(), exp.nextState(), exp.done()
-            ))
-            .collect(java.util.stream.Collectors.toList());
-
-        // CRITICAL: This runs on background thread, not game thread
-        globalModel.trainBatch(experiences);
+        float[] importanceWeights = new float[batch.weights.size()];
+        for (int i = 0; i < importanceWeights.length; i++) {
+            importanceWeights[i] = batch.weights.get(i);
+        }
+        float[] tdErrors = globalModel.trainBatch(batch.experiences, importanceWeights);
+        replayBuffer.updatePriorities(batch, tdErrors);
 
         trainingExecutions.incrementAndGet();
     }

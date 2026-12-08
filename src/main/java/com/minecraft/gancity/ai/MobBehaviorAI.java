@@ -630,7 +630,7 @@ public class MobBehaviorAI {
             randomForest = new SmileRandomForest();
             
             // CRITICAL: Initialize performance optimizer
-            performanceOptimizer = new PerformanceOptimizer();
+            performanceOptimizer = new PerformanceOptimizer(replayBuffer);
             performanceOptimizer.setGlobalModel(doubleDQN);  // Share single model across all mobs
             
             // TACTICAL SYSTEM: Initialize tactical aggregator
@@ -660,6 +660,20 @@ public class MobBehaviorAI {
         } catch (Throwable t) {  // CRITICAL: Catch Throwable to handle native library failures
             // SMART RETRY: Don't permanently disable - schedule retry with exponential backoff
             mlEnabled = false;  // Temporarily disable until retry succeeds
+            if (performanceOptimizer != null) {
+                try {
+                    performanceOptimizer.shutdown();
+                } catch (RuntimeException cleanupError) {
+                    LOGGER.warn("Failed to stop training after ML initialization failure", cleanupError);
+                }
+            }
+            if (doubleDQN != null) {
+                try {
+                    doubleDQN.close();
+                } catch (RuntimeException cleanupError) {
+                    LOGGER.warn("Failed to close model after ML initialization failure", cleanupError);
+                }
+            }
             doubleDQN = null;
             replayBuffer = null;
             multiAgent = null;
@@ -1390,7 +1404,7 @@ public class MobBehaviorAI {
         mobLastThinkTick.put(mobId, globalTick);
         
         // Tick performance optimizer once per game tick
-        if (performanceOptimizer != null && globalTick % 20 == 0) {
+        if (performanceOptimizer != null) {
             performanceOptimizer.tick();
         }
         
@@ -1594,26 +1608,24 @@ public class MobBehaviorAI {
         
         // 3. Fall back to cached Q-values if neither available
         if (actionIndex < 0 && qValues != null) {
-            // Find best action from cached Q-values
-            float maxQ = Float.NEGATIVE_INFINITY;
-            for (int i = 0; i < Math.min(qValues.length, validActions.size()); i++) {
-                if (qValues[i] > maxQ) {
-                    maxQ = qValues[i];
-                    actionIndex = i;
-                }
-            }
+            actionIndex = selectBestValidQAction(validActions, qValues);
         }
         
         // 4. Ultimate fallback to Double DQN if cache unavailable
         if (actionIndex < 0 && doubleDQN != null) {
-            actionIndex = doubleDQN.selectActionIndex(combinedFeatures);
+            int learnedIndex = doubleDQN.selectActionIndex(combinedFeatures);
+            if (learnedIndex >= 0 && learnedIndex < getAllPossibleActions().size()) {
+                actionIndex = validActions.indexOf(getAllPossibleActions().get(learnedIndex));
+            }
         }
         
         // Map index to valid action
-        if (actionIndex >= validActions.size()) {
-            actionIndex = actionIndex % validActions.size();
+        if (actionIndex < 0 || actionIndex >= validActions.size()) {
+            actionIndex = -1;
         }
-        String selectedAction = validActions.get(Math.max(0, actionIndex));
+        String selectedAction = actionIndex >= 0
+                ? validActions.get(actionIndex)
+                : selectActionRuleBased(profile, state);
         
         // Apply genetic modifiers
         if (genome.actionWeights.containsKey(selectedAction)) {
@@ -1636,6 +1648,20 @@ public class MobBehaviorAI {
         }
         
         return selectedAction;
+    }
+
+    private int selectBestValidQAction(List<String> validActions, float[] qValues) {
+        List<String> modelActions = getAllPossibleActions();
+        int bestValidIndex = -1;
+        float bestQ = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < validActions.size(); i++) {
+            int modelIndex = modelActions.indexOf(validActions.get(i));
+            if (modelIndex >= 0 && modelIndex < qValues.length && qValues[modelIndex] > bestQ) {
+                bestQ = qValues[modelIndex];
+                bestValidIndex = i;
+            }
+        }
+        return bestValidIndex;
     }
 
     /**
@@ -1999,12 +2025,13 @@ public class MobBehaviorAI {
             // Convert action to index
             List<String> allActions = getAllPossibleActions();
             int actionIndex = allActions.indexOf(action);
-            if (actionIndex < 0) actionIndex = 0;
             
             boolean episodeDone = playerDied || mobDied;
             
             // CRITICAL: Record to background queue, training happens on separate thread
-            performanceOptimizer.recordExperience(initialFeatures, actionIndex, reward, finalFeatures, episodeDone);
+            if (actionIndex >= 0) {
+                performanceOptimizer.recordExperience(initialFeatures, actionIndex, reward, finalFeatures, episodeDone);
+            }
             
             // Clear cached prediction for this mob
             performanceOptimizer.clearCache(mobId);
@@ -2015,32 +2042,14 @@ public class MobBehaviorAI {
             // Combine features
             float[] initialFeatures = combineFeatures(initialState, visual, genome != null ? genome : new GeneticBehaviorEvolution.BehaviorGenome());
             float[] finalFeatures = combineFeatures(finalState, visual, genome != null ? genome : new GeneticBehaviorEvolution.BehaviorGenome());
-            boolean episodeDone = playerDied || mobDied;
             
             // Convert action to index
             List<String> allActions = getAllPossibleActions();
             int actionIndex = allActions.indexOf(action);
-            if (actionIndex < 0) actionIndex = 0;
-            
-            // Add to prioritized replay buffer
-            replayBuffer.add(initialFeatures, actionIndex, reward, finalFeatures, episodeDone);
             
             // Train XGBoost if available (fast, incremental)
-            if (xgboost != null && xgboost.isAvailable() && mobType != null) {
+            if (actionIndex >= 0 && xgboost != null && xgboost.isAvailable() && mobType != null) {
                 xgboost.recordOutcome(mobType, initialFeatures, actionIndex, reward > 0);
-            }
-            
-            // Sample and train Double DQN with prioritized experiences
-            if (replayBuffer.size() >= 32) {
-                PrioritizedReplayBuffer.SampledBatch batch = replayBuffer.sample(32);
-                float[] tdErrors = doubleDQN.trainBatch(batch.experiences);
-                
-                // Update priorities based on TD errors
-                List<Float> tdErrorList = new ArrayList<>();
-                for (float error : tdErrors) {
-                    tdErrorList.add(error);
-                }
-                replayBuffer.updatePriorities(batch.prioritizedExperiences, tdErrorList);
             }
             
             // Update curriculum learning
@@ -2306,18 +2315,7 @@ public class MobBehaviorAI {
      * Get all possible actions across all mob types
      */
     private List<String> getAllPossibleActions() {
-        List<String> allActions = new ArrayList<>();
-        allActions.add("straight_charge");
-        allActions.add("circle_strafe");
-        allActions.add("kite_backward");
-        allActions.add("retreat");
-        allActions.add("ambush");
-        allActions.add("group_rush");
-        allActions.add("find_cover");
-        allActions.add("strafe_shoot");
-        allActions.add("leap_attack");
-        allActions.add("fake_retreat");
-        return allActions;
+        return DoubleDQN.ACTION_NAMES;
     }
     
     /**
@@ -2335,16 +2333,41 @@ public class MobBehaviorAI {
      * Save the trained ML model (call on server shutdown)
      */
     public void saveModel() {
-        LOGGER.debug("Model persistence requires further implementation");
+        if (modelPersistence != null) {
+            modelPersistence.saveAll(doubleDQN, replayBuffer, tacticKnowledgeBase);
+        }
     }
 
     /**
      * Persist local state and shut down background services.
      */
     public void shutdown() {
-        saveModel();
+        RuntimeException failure = null;
         if (performanceOptimizer != null) {
-            performanceOptimizer.shutdown();
+            try {
+                performanceOptimizer.shutdown();
+            } catch (RuntimeException e) {
+                failure = e;
+                LOGGER.error("Failed to stop AI training service", e);
+            }
+            performanceOptimizer = null;
+        }
+        try {
+            saveModel();
+        } catch (RuntimeException e) {
+            if (failure == null) failure = e;
+            else failure.addSuppressed(e);
+            LOGGER.error("Failed to persist AI model during shutdown", e);
+        }
+        if (doubleDQN != null) {
+            try {
+                doubleDQN.close();
+            } catch (RuntimeException e) {
+                if (failure == null) failure = e;
+                else failure.addSuppressed(e);
+                LOGGER.error("Failed to close Double DQN", e);
+            }
+            doubleDQN = null;
         }
 
         if (federatedLearning != null) {
@@ -2361,6 +2384,7 @@ public class MobBehaviorAI {
         }
         MLClassLoader.setFederatedLearning(null);
         LOGGER.info("AI systems shut down");
+        if (failure != null) throw failure;
     }
     
     /**
