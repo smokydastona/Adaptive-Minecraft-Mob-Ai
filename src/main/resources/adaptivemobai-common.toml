@@ -187,6 +187,9 @@
 	#Creates dynamic gameplay where AI difficulty scales with risk/reward
 	enableContextualDifficulty = true
 
+	# Let individual mobs remember successful actions by biome, time and group context
+	enableEcosystemAdaptation = true
+
 	# Probability of mutation per gene and crossover per offspring (0.0 to 1.0)
 	geneticMutationRate = 0.15
 	geneticCrossoverRate = 1.0

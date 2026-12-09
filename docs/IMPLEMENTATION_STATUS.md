@@ -29,8 +29,8 @@ On 2026-12-09 a disposable local Wrangler emulator accepted two genetic
 contributions, rejected a replay, returned an anonymous median, and retained
 the aggregate across an emulator restart. This did not exercise API-key
 authentication, an actual Minecraft server, or a deployed Worker.
-The build workflows also require the named replay and genetic regression tests
-to appear as passing results for each loader.
+The build workflows also require named replay, genetic and context-memory
+regression tests to appear as passing results for each loader.
 Fabric now reports final combat outcomes to federation, as Forge does. Both
 loaders use the selected profile or entity registry ID instead of runtime Java
 class names; gameplay and cross-server verification remain outstanding.
@@ -48,10 +48,10 @@ unit tests. Work applies to both loaders unless explicitly noted.
    configurable on both loaders. Verify genome and pool
    persistence across unloads and restarts. Current melee fitness receives zero
    damage values, so measured combat fitness is still needed.
-3. **Adaptive ecosystems:** Implement bounded individual combat memory using
-   biome, time and nearby-allies context, enabled by default with a configuration
-   switch. Measure species/group behavior within explicit performance budgets;
-   add diagnostics and parity tests.
+3. **Adaptive ecosystems:** Bounded individual combat memory uses biome, time
+   and nearby same-type mob context, enabled by default with a configuration
+   switch. Measure the nearby-entity query and species/group behavior within
+   explicit performance budgets; add diagnostics and verify gameplay parity.
 4. **Genetic federation:** Support at least 1,024 eligible profiles per server
    without starvation and verify cross-server inheritance in disposable staging.
    The current first-32 export and first-128 remote retention limits do not meet

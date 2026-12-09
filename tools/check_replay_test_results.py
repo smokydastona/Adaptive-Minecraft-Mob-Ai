@@ -23,6 +23,11 @@ EXPECTED_GENETIC = {
 EXPECTED_BY_CLASS = {
     "com.minecraft.gancity.core.ReplayMemoryTest": EXPECTED,
     "com.minecraft.gancity.ml.GeneticBehaviorEvolutionTest": EXPECTED_GENETIC,
+    "com.minecraft.gancity.ml.ContextualCombatMemoryTest": {
+        "learnsOnlyMatchingContextAndValidActions",
+        "persistenceAndEvictionKeepMemoryBounded",
+        "invalidObservationsAndStoredScoresAreIgnored",
+    },
 }
 
 

@@ -111,6 +111,19 @@ The mod uses 6 interconnected machine learning systems:
   genomes; see [Worker setup](../cloudflare-worker/README.md). This requires
   the updated Worker and is not yet verified in-game.
 
+#### **Individual Context Memory**
+- With `[advanced] enableEcosystemAdaptation = true` (the default), a mob
+  retains up to 64 recent context/action observations in its own entity data.
+  Context distinguishes biome, day/night, and whether a living mob of the same
+  type is within an eight-block-expanded bounding box.
+- Once an action has at least two observations with a positive recent score,
+  it can occasionally be preferred when it remains valid in the same context.
+  Learning must be enabled to record observations. Memory is individual and is
+  not sent through federation. Disable the option to stop recording and using
+  this memory; existing saved data is retained.
+- Context collection performs a nearby-entity query for each action selection.
+  Its cost and in-game persistence have not yet been benchmarked or verified.
+
 #### **Performance Optimizer**
 - Global model shared across all mobs
 - Smart caching prevents lag with 70+ learning mobs

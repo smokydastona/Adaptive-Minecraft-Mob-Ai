@@ -1555,6 +1555,15 @@ public class MobBehaviorAI {
         if (mobEntity != null) {
             getPersistentGenome(normalizedMobType, mobId, mobEntity);
         }
+        boolean adaptation = mobEntity != null && GANCityMod.isEcosystemAdaptationEnabled();
+        if (adaptation) {
+            state.biome = mobEntity.level().getBiome(mobEntity.blockPosition()).unwrapKey()
+                    .map(key -> key.location().toString()).orElse("unknown");
+            state.isNight = !mobEntity.level().isDay();
+            state.nearbyAlliesCount = Math.min(8, mobEntity.level().getEntitiesOfClass(
+                    net.minecraft.world.entity.Mob.class, mobEntity.getBoundingBox().inflate(8.0),
+                    ally -> ally != mobEntity && ally.isAlive() && ally.getType() == mobEntity.getType()).size());
+        }
 
         // Get mob's tactic tier for difficulty adjustment
         TacticTier tier = TacticTier.VETERAN; // default
@@ -1562,30 +1571,29 @@ public class MobBehaviorAI {
             tier = MobTierAssignmentHandler.getTierFromMob(mobEntity);
         }
         
-        // Apply contextual difficulty if enabled
-        if (contextualDifficultyEnabled && mobEntity != null) {
-            float originalDifficulty = difficultyMultiplier;
-            
-            // Combine contextual and tier difficulty
-            float contextDifficulty = getContextualDifficulty(mobEntity);
-            float tierDifficulty = tier.getDifficultyMultiplier();
-            difficultyMultiplier = contextDifficulty * tierDifficulty;
-            
-            // Select action with modified difficulty
-            String action = selectMobAction(normalizedMobType, state, mobId, (net.minecraft.world.entity.player.Player) null);
-            
-            // Restore original difficulty
-            difficultyMultiplier = originalDifficulty;
-            return action;
-        }
-        
-        // Apply only tier difficulty
         float originalDifficulty = difficultyMultiplier;
-        difficultyMultiplier *= tier.getDifficultyMultiplier();
-        String action = selectMobAction(normalizedMobType, state, mobId, (net.minecraft.world.entity.player.Player) null);
-        difficultyMultiplier = originalDifficulty;
-        
-        return action;
+        try {
+            difficultyMultiplier = contextualDifficultyEnabled && mobEntity != null
+                    ? getContextualDifficulty(mobEntity) * tier.getDifficultyMultiplier()
+                    : originalDifficulty * tier.getDifficultyMultiplier();
+            String action = selectMobAction(normalizedMobType, state, mobId, (net.minecraft.world.entity.player.Player) null);
+            Integer lastThink = mobLastThinkTick.get(mobId);
+            MobBehaviorProfile profile = behaviorProfiles.get(normalizedMobType);
+            if (adaptation && lastThink != null && lastThink == globalTick && profile != null
+                    && random.nextFloat() < 0.25f) {
+                com.minecraft.gancity.ml.ContextualCombatMemory memory = com.minecraft.gancity.ml.ContextualCombatMemory.load(
+                        mobEntity.getPersistentData().getCompound("AdaptiveMobAI_ContextMemory"));
+                List<String> validActions = profile.getActions().stream().filter(candidate -> isActionValid(candidate, state)).toList();
+                String preferred = memory.recommend(state.biome, state.isNight, state.nearbyAlliesCount > 0, validActions);
+                if (preferred != null) {
+                    action = preferred;
+                    lastActionCache.put(mobId, action);
+                }
+            }
+            return action;
+        } finally {
+            difficultyMultiplier = originalDifficulty;
+        }
     }
 
     /**
@@ -2041,6 +2049,14 @@ public class MobBehaviorAI {
         // Calculate reward based on outcome
         float reward = calculateReward(initialState, finalState, playerDied, mobDied);
         reward += damageDealt * 0.5f - damageTaken * 0.3f;  // Fine-grained feedback
+
+        if (mobEntity != null && GANCityMod.isEcosystemAdaptationEnabled()) {
+            net.minecraft.nbt.CompoundTag data = mobEntity.getPersistentData();
+            com.minecraft.gancity.ml.ContextualCombatMemory memory = com.minecraft.gancity.ml.ContextualCombatMemory.load(
+                    data.getCompound("AdaptiveMobAI_ContextMemory"));
+            memory.record(initialState.biome, initialState.isNight, initialState.nearbyAlliesCount > 0, action, reward);
+            data.put("AdaptiveMobAI_ContextMemory", memory.save());
+        }
 
         // Federated learning: always report real action outcomes (does not depend on DJL).
         // This is the primary driver for action diversity, non-flat rewards, and meaningful experience counts.

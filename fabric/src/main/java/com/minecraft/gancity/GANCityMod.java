@@ -65,6 +65,7 @@ public class GANCityMod {
     private static volatile boolean enableCrossMobLearning = true;
     private static volatile float crossMobRewardMultiplier = 3.0f;
     private static volatile boolean enableContextualDifficulty = true;
+    private static volatile boolean enableEcosystemAdaptation = true;
     private static volatile float geneticMutationRate = 0.15f;
     private static volatile float geneticCrossoverRate = 1.0f;
 
@@ -426,6 +427,7 @@ public class GANCityMod {
                 enableCrossMobLearning = parseBoolean(kv, "enableCrossMobLearning", true);
                 crossMobRewardMultiplier = parseFloat(kv, "crossMobRewardMultiplier", 3.0f);
                 enableContextualDifficulty = parseBoolean(kv, "enableContextualDifficulty", true);
+                enableEcosystemAdaptation = parseBoolean(kv, "enableEcosystemAdaptation", true);
                 geneticMutationRate = parseGeneticRate(kv, "geneticMutationRate", 0.15f);
                 geneticCrossoverRate = parseGeneticRate(kv, "geneticCrossoverRate", 1.0f);
 
@@ -489,6 +491,11 @@ public class GANCityMod {
             }
         }
         return java.util.Collections.unmodifiableSet(out);
+    }
+
+    public static boolean isEcosystemAdaptationEnabled() {
+        loadConfigIfNeeded();
+        return enableEcosystemAdaptation;
     }
 
     public static float getGeneticMutationRate() {

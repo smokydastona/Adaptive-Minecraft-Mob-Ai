@@ -90,7 +90,7 @@ jobs:
     - name: Build Fabric with Gradle
       run: bash fabric/gradlew -p fabric build --no-daemon
 
-    - name: Verify replay and genetic tests ran for both loaders
+    - name: Verify replay, genetic and context-memory tests ran for both loaders
       run: python3 tools/check_replay_test_results.py build/test-results/test fabric/build/test-results/test
 
     - name: Upload Java test reports

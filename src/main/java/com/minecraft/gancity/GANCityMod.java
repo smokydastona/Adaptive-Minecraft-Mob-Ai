@@ -87,6 +87,7 @@ public class GANCityMod {
     private static volatile boolean enableCrossMobLearning = true;
     private static volatile float crossMobRewardMultiplier = 3.0f;
     private static volatile boolean enableContextualDifficulty = true;
+    private static volatile boolean enableEcosystemAdaptation = true;
     private static volatile float geneticMutationRate = 0.15f;
     private static volatile float geneticCrossoverRate = 1.0f;
 
@@ -236,6 +237,7 @@ public class GANCityMod {
         enableCrossMobLearning = COMMON.enableCrossMobLearning.get();
         crossMobRewardMultiplier = COMMON.crossMobRewardMultiplier.get().floatValue();
         enableContextualDifficulty = COMMON.enableContextualDifficulty.get();
+        enableEcosystemAdaptation = COMMON.enableEcosystemAdaptation.get();
         geneticMutationRate = COMMON.geneticMutationRate.get().floatValue();
         geneticCrossoverRate = COMMON.geneticCrossoverRate.get().floatValue();
 
@@ -285,6 +287,11 @@ public class GANCityMod {
             }
         }
         return java.util.Collections.unmodifiableSet(out);
+    }
+
+    public static boolean isEcosystemAdaptationEnabled() {
+        loadConfigIfNeeded();
+        return enableEcosystemAdaptation;
     }
 
     public static float getGeneticMutationRate() {
@@ -1056,6 +1063,7 @@ public class GANCityMod {
         final ForgeConfigSpec.BooleanValue enableCrossMobLearning;
         final ForgeConfigSpec.DoubleValue crossMobRewardMultiplier;
         final ForgeConfigSpec.BooleanValue enableContextualDifficulty;
+        final ForgeConfigSpec.BooleanValue enableEcosystemAdaptation;
         final ForgeConfigSpec.DoubleValue geneticMutationRate;
         final ForgeConfigSpec.DoubleValue geneticCrossoverRate;
 
@@ -1104,6 +1112,8 @@ public class GANCityMod {
                 .defineInRange("crossMobRewardMultiplier", 3.0, 1.0, 10.0);
             enableContextualDifficulty = builder.comment("Enable contextual difficulty")
                 .define("enableContextualDifficulty", true);
+            enableEcosystemAdaptation = builder.comment("Enable individual context-based combat memory")
+                .define("enableEcosystemAdaptation", true);
             geneticMutationRate = builder.comment("Per-gene mutation probability")
                 .defineInRange("geneticMutationRate", 0.15, 0.0, 1.0);
             geneticCrossoverRate = builder.comment("Probability that offspring inherit genes from two parents")

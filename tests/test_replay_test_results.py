@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.check_replay_test_results import EXPECTED, EXPECTED_GENETIC, verify
+from tools.check_replay_test_results import EXPECTED_BY_CLASS, verify
 
 
 class ReplayReportTests(unittest.TestCase):
@@ -10,19 +10,16 @@ class ReplayReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "TEST-replay.xml"
             cases = "".join(
-                f'<testcase classname="com.minecraft.gancity.core.ReplayMemoryTest" name="{name}()"/>'
-                for name in EXPECTED
+                f'<testcase classname="{classname}" name="{name}()"/>'
+                for classname, names in EXPECTED_BY_CLASS.items()
+                for name in names
             )
-            genetic = "".join(
-                f'<testcase classname="com.minecraft.gancity.ml.GeneticBehaviorEvolutionTest" name="{name}()"/>'
-                for name in EXPECTED_GENETIC
-            )
-            path.write_text(f"<testsuite>{cases}{genetic}</testsuite>")
-            verify(directory)
             path.write_text(f"<testsuite>{cases}</testsuite>")
+            verify(directory)
+            path.write_text("<testsuite></testsuite>")
             with self.assertRaises(ValueError):
                 verify(directory)
-            path.write_text(f'<testsuite>{cases}{genetic}<testcase classname="com.minecraft.gancity.ml.GeneticBehaviorEvolutionTest" name="failed"><skipped/></testcase></testsuite>')
+            path.write_text(f'<testsuite>{cases}<testcase classname="com.minecraft.gancity.ml.ContextualCombatMemoryTest" name="failed"><skipped/></testcase></testsuite>')
             with self.assertRaises(ValueError):
                 verify(directory)
             path.unlink()
