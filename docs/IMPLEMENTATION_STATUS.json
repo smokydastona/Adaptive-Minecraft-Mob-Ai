@@ -60,10 +60,10 @@
       "id": "P2-AGES",
       "priority": "P2",
       "description": "Persistent and federated genetic evolution",
-      "status": "IMPLEMENTED",
+      "status": "UNIT_TESTED",
       "files": ["ai-core/src/main/java/com/minecraft/gancity/ml/GeneticBehaviorEvolution.java", "ai-core/src/test/java/com/minecraft/gancity/ml/GeneticBehaviorEvolutionTest.java", "src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java"],
-      "evidence": "Local genetic persistence passed both loader suites in Actions run 48361380782. Federated aggregate genetic exchange is implemented for both loaders and the Worker; updated Worker deployment and in-game behavior remain unverified.",
-      "forge": "IMPLEMENTED", "fabric": "IMPLEMENTED", "runtime": "NOT_STARTED"
+      "evidence": "Actions run 48378658695 passed Worker tests and all four genetic unit tests on each loader. Updated Worker deployment and in-game, cross-server behavior remain unverified.",
+      "forge": "UNIT_TESTED", "fabric": "UNIT_TESTED", "runtime": "NOT_STARTED"
     }
   ]
 }
