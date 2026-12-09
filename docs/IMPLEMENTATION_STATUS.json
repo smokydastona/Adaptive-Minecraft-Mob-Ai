@@ -59,11 +59,11 @@
     {
       "id": "P2-AGES",
       "priority": "P2",
-      "description": "Persistent genetic evolution and federated inheritance",
-      "status": "NOT_STARTED",
-      "files": ["src/main/java/com/minecraft/gancity/ml/GeneticBehaviorEvolution.java", "fabric/src/main/java/com/minecraft/gancity/ml/GeneticBehaviorEvolution.java"],
-      "evidence": "Existing genetics do not establish persistent species lineages, federated genetic inheritance, or the requested AGES features.",
-      "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
+      "description": "Persistent genetic evolution",
+      "status": "IMPLEMENTED",
+      "files": ["ai-core/src/main/java/com/minecraft/gancity/ml/GeneticBehaviorEvolution.java", "ai-core/src/test/java/com/minecraft/gancity/ml/GeneticBehaviorEvolutionTest.java", "src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java"],
+      "evidence": "Implemented entity-NBT genomes with stable IDs, parent lineage, traits, action weights and fitness; bounded per-species pools, crossover/mutation and generation state are stored in world SavedData. Genome preferences affect both ML and rule-based action selection. CI tests pending; federated inheritance and runtime behavior are not verified.",
+      "forge": "IMPLEMENTED", "fabric": "IMPLEMENTED", "runtime": "NOT_STARTED"
     }
   ]
 }

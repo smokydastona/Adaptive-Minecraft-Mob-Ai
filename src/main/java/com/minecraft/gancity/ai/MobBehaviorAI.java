@@ -40,6 +40,44 @@ public class MobBehaviorAI {
         System.out.println("=== MobBehaviorAI: Static initialization START ===");
         System.out.println("=== If crash happens after this, com.minecraft.gancity.ml.* import is the problem ===");
     }
+
+    private GeneticBehaviorEvolution evolutionFor(net.minecraft.world.entity.Mob mobEntity) {
+        if (mobEntity != null && mobEntity.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            GeneticBehaviorEvolution.SavedPopulation saved = GeneticBehaviorEvolution.SavedPopulation.get(serverLevel);
+            geneticEvolution = saved.evolution();
+            return geneticEvolution;
+        }
+        if (geneticEvolution == null) geneticEvolution = new GeneticBehaviorEvolution();
+        return geneticEvolution;
+    }
+
+    private GeneticBehaviorEvolution.BehaviorGenome getPersistentGenome(
+            String species, String mobId, net.minecraft.world.entity.Mob mobEntity) {
+        GeneticBehaviorEvolution.BehaviorGenome current = activeGenomes.get(mobId);
+        if (current != null) return current;
+
+        net.minecraft.nbt.CompoundTag data = mobEntity.getPersistentData();
+        GeneticBehaviorEvolution evolution = evolutionFor(mobEntity);
+        GeneticBehaviorEvolution.BehaviorGenome genome = evolution.restoreGenome(
+                species, data.getCompound("AdaptiveMobAI_Genome"));
+        activeGenomes.put(mobId, genome);
+        data.put("AdaptiveMobAI_Genome", genome.toTag());
+        markEvolutionDirty(mobEntity);
+        return genome;
+    }
+
+    private void savePersistentGenome(
+            net.minecraft.world.entity.Mob mobEntity, GeneticBehaviorEvolution.BehaviorGenome genome) {
+        if (mobEntity == null || genome == null) return;
+        mobEntity.getPersistentData().put("AdaptiveMobAI_Genome", genome.toTag());
+        markEvolutionDirty(mobEntity);
+    }
+
+    private void markEvolutionDirty(net.minecraft.world.entity.Mob mobEntity) {
+        if (mobEntity != null && mobEntity.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            GeneticBehaviorEvolution.SavedPopulation.get(serverLevel).markUpdated();
+        }
+    }
     
     // Advanced ML Systems
     private DoubleDQN doubleDQN;
@@ -1441,7 +1479,7 @@ public class MobBehaviorAI {
             
             // Get or create genome for this mob
             GeneticBehaviorEvolution.BehaviorGenome genome = activeGenomes.computeIfAbsent(
-                mobId, k -> geneticEvolution.selectGenome()
+                mobId, k -> evolutionFor(null).createGenome(normalizedMobType)
             );
             
             // Use advanced ML systems for action selection with caching
@@ -1449,6 +1487,10 @@ public class MobBehaviorAI {
         } else {
             // Use rule-based system
             selectedAction = selectActionRuleBased(profile, state);
+            GeneticBehaviorEvolution.BehaviorGenome genome = activeGenomes.get(mobId);
+            if (genome != null && !profile.getActions().isEmpty() && random.nextFloat() < 0.35f) {
+                selectedAction = selectWeightedAction(profile.getActions(), genome);
+            }
         }
         
         // HNN-inspired accuracy check: Lower tiers make mistakes
@@ -1502,6 +1544,9 @@ public class MobBehaviorAI {
      */
     public String selectMobActionWithEntity(String mobType, MobState state, String mobId, net.minecraft.world.entity.Mob mobEntity) {
         String normalizedMobType = normalizeMobTypeForProfile(mobType, mobEntity);
+        if (mobEntity != null) {
+            getPersistentGenome(normalizedMobType, mobId, mobEntity);
+        }
 
         // Get mob's tactic tier for difficulty adjustment
         TacticTier tier = TacticTier.VETERAN; // default
@@ -1980,6 +2025,9 @@ public class MobBehaviorAI {
         if (mobType != null && !mobType.isEmpty()) {
             mobType = getFamilyBase(mobType);
         }
+        GeneticBehaviorEvolution.BehaviorGenome featureGenome = genome != null
+                ? genome
+                : evolutionFor(mobEntity).createGenome(mobType);
         
         // Calculate reward based on outcome
         float reward = calculateReward(initialState, finalState, playerDied, mobDied);
@@ -2020,8 +2068,8 @@ public class MobBehaviorAI {
         // CRITICAL FIX #1: Use background training (never blocks main thread)
         if (mlEnabled && performanceOptimizer != null) {
             // Combine features
-            float[] initialFeatures = combineFeatures(initialState, visual, genome != null ? genome : new GeneticBehaviorEvolution.BehaviorGenome());
-            float[] finalFeatures = combineFeatures(finalState, visual, genome != null ? genome : new GeneticBehaviorEvolution.BehaviorGenome());
+            float[] initialFeatures = combineFeatures(initialState, visual, featureGenome);
+            float[] finalFeatures = combineFeatures(finalState, visual, featureGenome);
             
             // Convert action to index
             List<String> allActions = getAllPossibleActions();
@@ -2041,8 +2089,8 @@ public class MobBehaviorAI {
         // Update all ML systems if enabled
         if (mlEnabled && doubleDQN != null) {
             // Combine features
-            float[] initialFeatures = combineFeatures(initialState, visual, genome != null ? genome : new GeneticBehaviorEvolution.BehaviorGenome());
-            float[] finalFeatures = combineFeatures(finalState, visual, genome != null ? genome : new GeneticBehaviorEvolution.BehaviorGenome());
+            float[] initialFeatures = combineFeatures(initialState, visual, featureGenome);
+            float[] finalFeatures = combineFeatures(finalState, visual, featureGenome);
             
             // Convert action to index
             List<String> allActions = getAllPossibleActions();
@@ -2073,10 +2121,11 @@ public class MobBehaviorAI {
                 }
             }
             
-            // Update genetic evolution
-            if (genome != null) {
-                geneticEvolution.recordCombat(genome, playerDied, damageDealt, damageTaken);
-            }
+        }
+
+        if (genome != null) {
+            evolutionFor(mobEntity).recordCombat(genome, playerDied, damageDealt, damageTaken);
+            savePersistentGenome(mobEntity, genome);
         }
     }
     
