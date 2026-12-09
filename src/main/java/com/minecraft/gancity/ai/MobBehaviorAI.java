@@ -2021,10 +2021,11 @@ public class MobBehaviorAI {
             return;
         }
         
-        // Prefer deriving mobType from the entity (more reliable: many callers use UUID-only mobId).
-        String mobType = null;
-        if (mobEntity != null) {
-            mobType = mobEntity.getClass().getSimpleName().toLowerCase();
+        // Use the selected profile, not runtime-dependent Java entity class names.
+        String mobType = genome != null ? genome.species : null;
+        if (mobType == null && mobEntity != null) {
+            mobType = normalizeMobTypeForProfile(
+                    BuiltInRegistries.ENTITY_TYPE.getKey(mobEntity.getType()).toString(), mobEntity);
         }
         if (mobType == null || mobType.isEmpty()) {
             // Fallback for callers that include a mobType prefix in the id.

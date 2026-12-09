@@ -1924,8 +1924,18 @@ public class MobBehaviorAI {
             return;
         }
 
-        // Extract mob type from mobId (format: "mobType_uuid")
-        String mobType = getMobTypeFromId(mobId);
+        // Use the selected profile, not runtime-dependent Java entity class names.
+        String mobType = genome != null ? genome.species : null;
+        if (mobType == null && mobEntity != null) {
+            mobType = normalizeMobTypeForProfile(
+                    BuiltInRegistries.ENTITY_TYPE.getKey(mobEntity.getType()).toString(), mobEntity);
+        }
+        if (mobType == null || mobType.isEmpty()) {
+            mobType = getMobTypeFromId(mobId);
+        }
+        if (mobType != null && !mobType.isEmpty()) {
+            mobType = getFamilyBase(mobType);
+        }
         GeneticBehaviorEvolution.BehaviorGenome featureGenome = genome != null
                 ? genome
                 : evolutionFor(mobEntity).createGenome(mobType);
@@ -1933,6 +1943,11 @@ public class MobBehaviorAI {
         // Calculate reward based on outcome
         float reward = calculateReward(initialState, finalState, playerDied, mobDied);
         reward += damageDealt * 0.5f - damageTaken * 0.3f;  // Fine-grained feedback
+
+        if (federatedLearning != null && mobType != null && !action.isEmpty()) {
+            boolean success = playerDied || (!mobDied && reward > 0.0f) || (damageDealt > damageTaken);
+            federatedLearning.recordCombatOutcome(mobType, action, reward, success);
+        }
 
         // HNN-inspired: Record combat experience for tier progression
         if (tierSystemEnabled && mobType != null) {
