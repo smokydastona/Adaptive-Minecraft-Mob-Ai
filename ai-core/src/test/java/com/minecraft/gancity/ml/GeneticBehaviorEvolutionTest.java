@@ -1,7 +1,10 @@
 package com.minecraft.gancity.ml;
 
+import com.google.gson.JsonObject;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
+
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -50,5 +53,34 @@ class GeneticBehaviorEvolutionTest {
         assertEquals(1, evolution.getGenerationNumber("minecraft:spider"));
         assertEquals(20, evolution.getPopulationSize("minecraft:spider"));
         assertNull(GeneticBehaviorEvolution.BehaviorGenome.fromTag(new CompoundTag()));
+    }
+
+    @Test
+    void federatedSummaryIsAnonymousValidatedAndInfluencesOffspring() {
+        GeneticBehaviorEvolution source = new GeneticBehaviorEvolution(new Random(5));
+        GeneticBehaviorEvolution.BehaviorGenome sourceGenome = source.createGenome("zombie");
+        for (int i = 0; i < 3; i++) source.recordCombat(sourceGenome, true, 0, 0);
+        JsonObject profiles = source.exportFederatedProfiles();
+        assertFalse(profiles.toString().contains(sourceGenome.id));
+        JsonObject genes = profiles.getAsJsonObject("zombie").getAsJsonObject("genes");
+        for (String key : genes.keySet()) genes.addProperty(key, 2.0);
+        JsonObject profile = new JsonObject();
+        profile.addProperty("contributors", 2);
+        profile.add("genes", genes);
+        JsonObject remoteProfiles = new JsonObject();
+        remoteProfiles.add("zombie", profile);
+        JsonObject response = new JsonObject();
+        response.addProperty("version", 1);
+        response.add("profiles", remoteProfiles);
+        GeneticBehaviorEvolution local = new GeneticBehaviorEvolution(new Random(7));
+        GeneticBehaviorEvolution baseline = new GeneticBehaviorEvolution(new Random(7));
+        local.importFederatedProfiles(response);
+        boolean different = false;
+        for (int i = 0; i < 20; i++) {
+            if (local.createGenome("zombie").aggression != baseline.createGenome("zombie").aggression) different = true;
+        }
+        assertTrue(different);
+        genes.addProperty("caution", 3);
+        assertThrows(IllegalArgumentException.class, () -> local.importFederatedProfiles(response));
     }
 }

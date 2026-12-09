@@ -5,7 +5,7 @@ All notable changes to Adaptive Mob AI will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Persistent mob genomes and bounded, world-saved breeding pools shared by Forge and Fabric. Genome weights influence tactical choices; lineage and genetic fitness survive saves. In-game verification and federated genetic inheritance remain outstanding.
+- Persistent mob genomes and bounded, world-saved breeding pools shared by Forge and Fabric. Federation exchanges profile-level genetic summaries that can influence new genomes; Worker deployment and in-game verification remain outstanding.
 - Per-mob AI overrides: new config UI page to force specific entities (vanilla or modded) to keep default/vanilla AI (skips goal injection)
   - Persisted in `config/adaptivemobai-per-mob-ai.json`
 - Locale maintenance workflow for every Minecraft-supported lang file

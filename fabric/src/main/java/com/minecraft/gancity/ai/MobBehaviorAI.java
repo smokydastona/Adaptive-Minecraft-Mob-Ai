@@ -48,8 +48,16 @@ public class MobBehaviorAI {
             geneticEvolution = saved.evolution();
             return geneticEvolution;
         }
+
         if (geneticEvolution == null) geneticEvolution = new GeneticBehaviorEvolution();
         return geneticEvolution;
+    }
+
+    public void syncGenetics(net.minecraft.server.MinecraftServer server) {
+        if (learningEnabled && federatedLearning != null && federatedLearning.isEnabled()) {
+            federatedLearning.syncGenetics(
+                    GeneticBehaviorEvolution.SavedPopulation.get(server.overworld()).evolution());
+        }
     }
 
     private GeneticBehaviorEvolution.BehaviorGenome getPersistentGenome(

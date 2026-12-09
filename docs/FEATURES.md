@@ -100,7 +100,10 @@ The mod uses 6 interconnected machine learning systems:
 - The current melee goal paths pass zero damage values to the fitness calculation,
   so their genetic fitness signal comes from target deaths. The implementation
   has shared unit tests on both loaders, but in-game persistence and evolutionary
-  outcomes have not been verified. Federated genetic inheritance is not implemented.
+  outcomes have not been verified. When federation and learning are enabled,
+  anonymous profile-level gene averages are exchanged and can influence new
+  genomes; see [Worker setup](../cloudflare-worker/README.md). This requires
+  the updated Worker and is not yet verified in-game.
 
 #### **Performance Optimizer**
 - Global model shared across all mobs

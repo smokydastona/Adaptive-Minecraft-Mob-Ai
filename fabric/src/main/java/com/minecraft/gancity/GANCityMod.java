@@ -232,6 +232,9 @@ public class GANCityMod {
     public static void onServerTick(MinecraftServer server) {
         try {
             tickCounter++;
+            if (mobBehaviorAI != null && tickCounter % 6000 == 100) {
+                mobBehaviorAI.syncGenetics(server);
+            }
 
             // Auto-save every 10 minutes (12000 ticks)
             if (tickCounter >= AUTO_SAVE_INTERVAL_TICKS) {

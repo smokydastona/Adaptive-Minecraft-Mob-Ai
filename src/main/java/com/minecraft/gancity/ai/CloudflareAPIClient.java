@@ -666,6 +666,18 @@ public class CloudflareAPIClient {
                 int responseCode = conn.getResponseCode();
 
                 if (responseCode == HttpURLConnection.HTTP_OK) {
+                    if ("api/genetics".equals(endpoint)) {
+                        try (Reader reader = new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)) {
+                            StringBuilder result = new StringBuilder();
+                            char[] buffer = new char[4096];
+                            int count;
+                            while ((count = reader.read(buffer)) != -1) {
+                                if (result.length() + count > 2_000_000) throw new IOException("Genetic response exceeds size limit");
+                                result.append(buffer, 0, count);
+                            }
+                            return result.toString();
+                        }
+                    }
                     try (BufferedReader br = new BufferedReader(
                             new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                         StringBuilder response = new StringBuilder();
@@ -930,6 +942,7 @@ public class CloudflareAPIClient {
             for (String mobType : activeMobs) {
                 mobsArray.add(mobType);
             }
+
             payload.add("activeMobs", mobsArray);
 
             String response = sendPostRequest("api/heartbeat", gson.toJson(payload));
@@ -942,6 +955,31 @@ public class CloudflareAPIClient {
         } catch (Exception e) {
             LOGGER.warn("Failed to send heartbeat: {}", e.getMessage());
             return false;
+        }
+    }
+
+    public void syncGenetics(com.minecraft.gancity.ml.GeneticBehaviorEvolution evolution) {
+        JsonObject profiles = evolution.exportFederatedProfiles();
+        if (profiles.size() > 0) {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("version", 1);
+            payload.addProperty("serverId", serverId);
+            payload.addProperty("submissionId", java.util.UUID.randomUUID().toString());
+            payload.addProperty("timestamp", System.currentTimeMillis());
+            payload.add("profiles", profiles);
+            if (sendPostRequest("api/genetics", payload.toString()) == null) {
+                LOGGER.warn("Genetic contribution was not accepted; it will be retried on the next sync");
+            }
+        }
+        String downloaded = sendGetRequest("api/genetics");
+        if (downloaded == null) {
+            LOGGER.warn("Genetic federation download failed; retaining the previous influence");
+            return;
+        }
+        try {
+            evolution.importFederatedProfiles(JsonParser.parseString(downloaded).getAsJsonObject());
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            LOGGER.warn("Rejected invalid federated genetic data: {}", e.getMessage());
         }
     }
 

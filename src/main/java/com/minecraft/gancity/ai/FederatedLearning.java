@@ -50,6 +50,25 @@ public class FederatedLearning {
     // Cloudflare API Client
     private CloudflareAPIClient apiClient;
     private boolean syncEnabled = false;
+    private final java.util.concurrent.atomic.AtomicBoolean geneticSyncRunning = new java.util.concurrent.atomic.AtomicBoolean();
+
+    public void syncGenetics(com.minecraft.gancity.ml.GeneticBehaviorEvolution evolution) {
+        if (!syncEnabled || !geneticSyncRunning.compareAndSet(false, true)) return;
+        try {
+            apiClient.executor.execute(() -> {
+                try {
+                    apiClient.syncGenetics(evolution);
+                } catch (RuntimeException e) {
+                    LOGGER.warn("Genetic federation sync failed", e);
+                } finally {
+                    geneticSyncRunning.set(false);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            geneticSyncRunning.set(false);
+            LOGGER.warn("Genetic federation sync could not be scheduled", e);
+        }
+    }
 
     // Thread Pool for Async Operations
     private final ScheduledExecutorService syncExecutor = Executors.newSingleThreadScheduledExecutor(

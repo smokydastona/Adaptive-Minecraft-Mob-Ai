@@ -1,5 +1,7 @@
 package com.minecraft.gancity.ml;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -26,7 +28,16 @@ public final class GeneticBehaviorEvolution {
     };
 
     private final Map<String, SpeciesPopulation> populations = new HashMap<>();
-    private final Random random = new Random();
+    private final Map<String, float[]> federatedGenes = new HashMap<>();
+    private final Random random;
+
+    public GeneticBehaviorEvolution() {
+        this(new Random());
+    }
+
+    GeneticBehaviorEvolution(Random random) {
+        this.random = java.util.Objects.requireNonNull(random);
+    }
 
     public synchronized BehaviorGenome selectGenome() {
         return createGenome("unknown");
@@ -36,6 +47,7 @@ public final class GeneticBehaviorEvolution {
         SpeciesPopulation population = populationFor(species);
         if (population.genomes.isEmpty()) {
             BehaviorGenome founder = new BehaviorGenome(species, population.generation, null, null, random);
+            applyFederatedInfluence(founder);
             addGenome(population, founder);
             return founder;
         }
@@ -44,8 +56,98 @@ public final class GeneticBehaviorEvolution {
         BehaviorGenome secondParent = selectParent(population);
         BehaviorGenome offspring = crossover(firstParent, secondParent, population);
         mutate(offspring);
+        applyFederatedInfluence(offspring);
         addGenome(population, offspring);
         return offspring;
+    }
+
+    private void applyFederatedInfluence(BehaviorGenome offspring) {
+        float[] shared = federatedGenes.get(offspring.species);
+        if (shared != null && random.nextFloat() < 0.25f) {
+            offspring.aggression = blend(offspring.aggression, shared[0]);
+            offspring.caution = blend(offspring.caution, shared[1]);
+            offspring.teamwork = blend(offspring.teamwork, shared[2]);
+            for (int i = 0; i < ACTIONS.length; i++) {
+                offspring.actionWeights.put(ACTIONS[i], blend(offspring.actionWeights.get(ACTIONS[i]), shared[i + 3]));
+            }
+        }
+    }
+
+    private static float blend(float local, float global) {
+        return local * 0.8f + global * 0.2f;
+    }
+
+    /** Export averages of locally evaluated genomes, without individual identifiers. */
+    public synchronized JsonObject exportFederatedProfiles() {
+        JsonObject profiles = new JsonObject();
+        populations.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+            if (profiles.size() >= 32 || !entry.getKey().matches("[a-z0-9_.:-]{1,128}")
+                    || entry.getKey().equals("constructor") || entry.getKey().equals("__proto__")
+                    || entry.getKey().equals("prototype")) return;
+            List<BehaviorGenome> evaluated = entry.getValue().genomes.stream()
+                    .filter(genome -> genome.combatCount > 0).toList();
+            int samples = evaluated.stream().mapToInt(genome -> Math.min(1000, genome.combatCount))
+                    .reduce(0, (a, b) -> Math.min(1000, a + b));
+            if (samples < 3) return;
+            float[] sum = new float[ACTIONS.length + 3];
+            for (BehaviorGenome genome : evaluated) {
+                sum[0] += genome.aggression;
+                sum[1] += genome.caution;
+                sum[2] += genome.teamwork;
+                for (int i = 0; i < ACTIONS.length; i++) sum[i + 3] += genome.actionWeights.getOrDefault(ACTIONS[i], 1.0f);
+            }
+            JsonObject genes = new JsonObject();
+            genes.addProperty("aggression", sum[0] / evaluated.size());
+            genes.addProperty("caution", sum[1] / evaluated.size());
+            genes.addProperty("teamwork", sum[2] / evaluated.size());
+            for (int i = 0; i < ACTIONS.length; i++) genes.addProperty(ACTIONS[i], sum[i + 3] / evaluated.size());
+            JsonObject profile = new JsonObject();
+            profile.addProperty("samples", samples);
+            profile.add("genes", genes);
+            profiles.add(entry.getKey(), profile);
+        });
+        return profiles;
+    }
+
+    /** Replace the transient remote influence only after validating the entire response. */
+    public synchronized void importFederatedProfiles(JsonObject response) {
+        if (!response.has("version") || !response.get("version").isJsonPrimitive()
+                || response.get("version").getAsInt() != 1 || !response.has("profiles")
+                || !response.get("profiles").isJsonObject()) throw new IllegalArgumentException("Invalid genetics response");
+        JsonObject profiles = response.getAsJsonObject("profiles");
+        if (profiles.size() > 4096) throw new IllegalArgumentException("Too many genetic profiles");
+        Map<String, float[]> validated = new HashMap<>();
+        String[] names = new String[ACTIONS.length + 3];
+        names[0] = "aggression"; names[1] = "caution"; names[2] = "teamwork";
+        System.arraycopy(ACTIONS, 0, names, 3, ACTIONS.length);
+        for (Map.Entry<String, JsonElement> entry : profiles.entrySet()) {
+            if (!entry.getKey().matches("[a-z0-9_.:-]{1,128}")
+                    || entry.getKey().equals("constructor") || entry.getKey().equals("__proto__")
+                    || entry.getKey().equals("prototype")) throw new IllegalArgumentException("Invalid profile identifier");
+            if (validated.size() >= 128) break;
+            if (!entry.getValue().isJsonObject()) throw new IllegalArgumentException("Invalid genetic profile");
+            JsonObject value = entry.getValue().getAsJsonObject();
+            if (!value.has("contributors") || value.get("contributors").getAsInt() < 2
+                    || !value.has("genes") || !value.get("genes").isJsonObject()) {
+                throw new IllegalArgumentException("Invalid genetic contributors");
+            }
+            JsonObject genes = value.getAsJsonObject("genes");
+            if (genes.size() != names.length) throw new IllegalArgumentException("Invalid genetic fields");
+            float[] values = new float[names.length];
+            for (int i = 0; i < names.length; i++) {
+                JsonElement gene = genes.get(names[i]);
+                if (gene == null || !gene.isJsonPrimitive() || !gene.getAsJsonPrimitive().isNumber()) {
+                    throw new IllegalArgumentException("Missing genetic value");
+                }
+                values[i] = gene.getAsFloat();
+                if (!Float.isFinite(values[i]) || values[i] < 0 || values[i] > 2) {
+                    throw new IllegalArgumentException("Out-of-range genetic value");
+                }
+            }
+            validated.put(entry.getKey(), values);
+        }
+        federatedGenes.clear();
+        federatedGenes.putAll(validated);
     }
 
     public synchronized BehaviorGenome restoreGenome(String species, CompoundTag savedGenome) {

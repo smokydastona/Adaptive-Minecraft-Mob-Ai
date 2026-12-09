@@ -13,6 +13,7 @@
 
 import { GitHubLogger } from './GitHubLogger.js';
 import { readUpload } from './uploadValidation.js';
+import { GENES, readGeneticUpload } from './geneticValidation.js';
 
 const MAX_INCREMENTAL_UPLOADS = 64;
 
@@ -87,6 +88,7 @@ export class FederationCoordinator {
       '/coordinator/upload',
       '/coordinator/heartbeat',
       '/coordinator/tiers/upload',
+      '/coordinator/genetics/upload',
       '/coordinator/episodes/upload'
     ]);
     if (protectedWritePaths.has(path) && request.method !== 'OPTIONS') {
@@ -153,6 +155,13 @@ export class FederationCoordinator {
     }
     
     // Tier progression routes
+    if (path === '/coordinator/genetics/upload' && request.method === 'POST') {
+      return await this.handleGeneticUpload(request);
+    }
+    if (path === '/coordinator/genetics/download' && request.method === 'GET') {
+      return await this.handleGeneticDownload();
+    }
+
     if (path === '/coordinator/tiers/upload' && request.method === 'POST') {
       return await this.handleTierUpload(request);
     }
@@ -1428,6 +1437,65 @@ export class FederationCoordinator {
     await this.state.storage.put('lastAggregation', this.lastAggregation);
     await this.state.storage.put('rateLimits', this.rateLimits);
     await this.state.storage.put('seenSubmissionIds', this.seenSubmissionIds);
+  }
+
+  async handleGeneticUpload(request) {
+    const parsed = await readGeneticUpload(request);
+    if (parsed.error) return Response.json({ error: parsed.error }, { status: parsed.status });
+    const data = parsed.data;
+    if (Math.abs(Date.now() - data.timestamp) > 10 * 60 * 1000) {
+      return Response.json({ error: 'Stale genetic submission' }, { status: 409 });
+    }
+    const state = await this.state.storage.get('geneticState') || { contributions: new Map(), seen: new Map() };
+    const now = Date.now();
+    for (const [id, timestamp] of state.seen) {
+      if (now - timestamp > 24 * 60 * 60 * 1000) state.seen.delete(id);
+    }
+    if (state.seen.has(data.submissionId)) return Response.json({ error: 'Replay submission rejected' }, { status: 409 });
+    const limit = this.consumeRateLimit(data.serverId, 'genetics', 12, 60 * 60 * 1000);
+    if (!limit.allowed) {
+      await this.persistState();
+      return Response.json({ error: 'Rate limit exceeded' }, { status: 429 });
+    }
+    const contributions = state.contributions;
+    for (const [server, contribution] of contributions) {
+      if (now - contribution.timestamp > 24 * 60 * 60 * 1000) contributions.delete(server);
+    }
+    if (!contributions.has(data.serverId) && contributions.size >= 128) {
+      return Response.json({ error: 'Genetic contributor capacity reached' }, { status: 429 });
+    }
+    contributions.set(data.serverId, { timestamp: now, profiles: data.profiles });
+    state.seen.set(data.submissionId, now);
+    while (state.seen.size > 10000) state.seen.delete(state.seen.keys().next().value);
+    await this.state.storage.put('geneticState', state);
+    await this.persistState();
+    return Response.json({ success: true });
+  }
+
+  async handleGeneticDownload() {
+    const state = await this.state.storage.get('geneticState');
+    const contributions = state?.contributions || new Map();
+    const profiles = new Map();
+    const now = Date.now();
+    for (const contribution of contributions.values()) {
+      if (now - contribution.timestamp > 24 * 60 * 60 * 1000) continue;
+      for (const [profile, value] of Object.entries(contribution.profiles)) {
+        if (!profiles.has(profile)) profiles.set(profile, []);
+        profiles.get(profile).push(value.genes);
+      }
+    }
+    const result = Object.create(null);
+    for (const [profile, values] of profiles) {
+      if (values.length < 2) continue;
+      const genes = Object.create(null);
+      for (const gene of GENES) {
+        const sorted = values.map(value => value[gene]).sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        genes[gene] = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      }
+      result[profile] = { contributors: values.length, genes };
+    }
+    return Response.json({ version: 1, profiles: result });
   }
   
   // ==================== TIER PROGRESSION ENDPOINTS (HNN-INSPIRED) ====================

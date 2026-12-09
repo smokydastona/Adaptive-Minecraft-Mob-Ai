@@ -824,6 +824,9 @@ public class GANCityMod {
             CompanionNetwork.tick(event.getServer());
             
             tickCounter++;
+            if (mobBehaviorAI != null && tickCounter % 6000 == 100) {
+                mobBehaviorAI.syncGenetics(event.getServer());
+            }
             
             // Auto-save every 10 minutes (12000 ticks)
             if (tickCounter >= AUTO_SAVE_INTERVAL_TICKS) {

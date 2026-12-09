@@ -490,6 +490,16 @@ export default {
       }
 
       // Tier progression endpoints (HNN-inspired)
+      if (url.pathname === '/api/genetics' && (request.method === 'POST' || request.method === 'GET')) {
+        const target = request.method === 'POST' ? '/coordinator/genetics/upload' : '/coordinator/genetics/download';
+        const forwarded = request.method === 'POST'
+          ? new Request(`https://coordinator${target}`, {
+              method: 'POST', headers: request.headers, body: request.body, duplex: 'half'
+            })
+          : new Request(`https://coordinator${target}`, { method: 'GET' });
+        return await coordinator.fetch(forwarded);
+      }
+
       if (url.pathname === '/api/tiers' && request.method === 'POST') {
         const coordinatorReq = new Request('https://coordinator/coordinator/tiers/upload', {
           method: 'POST',

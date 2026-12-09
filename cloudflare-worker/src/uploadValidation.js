@@ -9,7 +9,7 @@ const identifier = (value, pattern) =>
 const boundedNumber = (value, min, max) =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 
-export async function readUpload(request) {
+export async function readJsonBody(request) {
   const declaredLength = request.headers.get('content-length');
   if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > MAX_UPLOAD_BYTES) {
     return { status: 413, error: 'Upload exceeds 65536 bytes' };
@@ -45,8 +45,14 @@ export async function readUpload(request) {
     if (!(error instanceof SyntaxError || error instanceof TypeError)) throw error;
     return { status: 400, error: 'Invalid JSON body' };
   }
-  const error = validateUpload(data);
-  return error ? { status: 400, error } : { data };
+  return { data };
+}
+
+export async function readUpload(request) {
+  const result = await readJsonBody(request);
+  if (result.error) return result;
+  const error = validateUpload(result.data);
+  return error ? { status: 400, error } : result;
 }
 
 export function validateUpload(data) {

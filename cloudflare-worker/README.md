@@ -28,6 +28,7 @@ Optional extras:
 - `GET /api/global`
 - `POST /api/heartbeat`
 - `POST /api/episodes`
+- `POST /api/genetics` and `GET /api/genetics`
 - `GET /api/tactical-weights`
 - `GET /api/tactical-stats`
 - `GET /api/analyze-tactics`
@@ -86,6 +87,17 @@ The Durable Object enforces upload, heartbeat, tier, and episode throttles,
 timestamp freshness for protocol v1, duplicate submission rejection, quality
 scoring, IQR trimming, and bounded effective experience counts. Existing stored
 data and the production Worker should still be reviewed before a public rollout.
+
+Genetic federation is enabled when federation and learning are enabled. Servers
+send bounded per-profile averages from locally evaluated genomes, not genome
+IDs or player IDs. The Worker retains the latest contribution per server for
+24 hours, requires at least two contributors per profile, and returns median
+genes. Clients validate the response and occasionally blend 20% of the shared
+values into newly created genomes. Existing mobs are not rewritten. Uploads use
+the same optional API-key authentication and include replay IDs and timestamps;
+the Worker also applies per-server rate limits and input size bounds. A shared
+key and self-declared server ID cannot prevent Sybil attacks or guarantee honest
+contributions. Deploy the updated Worker before expecting genetic sync to work.
 
 ## Privacy
 
