@@ -25,3 +25,32 @@ available as an Actions artifact. Actions run 48156854968 passed the updated
 Forge and Fabric builds, Java tests, replay-test verification, companion builds,
 and artifact checks. In-game scenarios, benchmarks and production deployment
 have not been verified. GitHub Actions is required for loader builds.
+
+## Remaining plan
+
+These phases are not complete merely because individual features compile or pass
+unit tests. Work applies to both loaders unless explicitly noted.
+
+1. **AI foundation:** Verify real-world convergence, checkpoint recovery and
+   integrated-server restart/shutdown; complete the repository and feature audit.
+   Deploy and verify federation protections against the production configuration.
+2. **Genetic architecture:** Add bounded configuration for mutation and
+   crossover, diversity controls, and behavioral tests. Verify genome and pool
+   persistence across unloads and restarts. Current melee fitness receives zero
+   damage values, so measured combat fitness is still needed.
+3. **Adaptive ecosystems:** Implement and measure individual memory,
+   environmental adaptation, and species/group behavior within explicit
+   performance budgets; add diagnostics and parity tests.
+4. **Genetic federation:** Verify deployed cross-server inheritance and
+   compatibility. Address starvation beyond the first 32 sorted export profiles
+   and the first 128 retained remote profiles. Shared API keys and self-declared
+   server identities do not prevent Sybil attacks.
+5. **Observability and hardening:** Measure performance budgets, verify
+   lifecycle cleanup and runtime parity, improve administration diagnostics,
+   and complete dependency, CI and release hardening.
+
+The optional companion protocol, Forge/Fabric clients, documentation, and
+four-artifact build integration have been implemented and built in Actions;
+in-game interoperability remains unverified. Archiving the retired standalone
+Fabric repository is blocked by installation permissions and requires a
+repository administrator.

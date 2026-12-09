@@ -83,4 +83,26 @@ class GeneticBehaviorEvolutionTest {
         genes.addProperty("caution", 3);
         assertThrows(IllegalArgumentException.class, () -> local.importFederatedProfiles(response));
     }
+
+    @Test
+    void rejectsInvalidProfileBeyondRetentionLimit() {
+        GeneticBehaviorEvolution source = new GeneticBehaviorEvolution(new Random(5));
+        GeneticBehaviorEvolution.BehaviorGenome genome = source.createGenome("zombie");
+        for (int i = 0; i < 3; i++) source.recordCombat(genome, true, 0, 0);
+        JsonObject genes = source.exportFederatedProfiles().getAsJsonObject("zombie").getAsJsonObject("genes");
+        JsonObject profiles = new JsonObject();
+        for (int i = 0; i < 129; i++) {
+            JsonObject profile = new JsonObject();
+            profile.addProperty("contributors", 2);
+            profile.add("genes", genes.deepCopy());
+            profiles.add("profile" + i, profile);
+        }
+        profiles.getAsJsonObject("profile128").getAsJsonObject("genes").addProperty("caution", 3);
+        JsonObject response = new JsonObject();
+        response.addProperty("version", 1);
+        response.add("profiles", profiles);
+
+        GeneticBehaviorEvolution local = new GeneticBehaviorEvolution(new Random(7));
+        assertThrows(IllegalArgumentException.class, () -> local.importFederatedProfiles(response));
+    }
 }

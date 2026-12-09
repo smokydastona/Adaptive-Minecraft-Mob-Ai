@@ -124,7 +124,6 @@ public final class GeneticBehaviorEvolution {
             if (!entry.getKey().matches("[a-z0-9_.:-]{1,128}")
                     || entry.getKey().equals("constructor") || entry.getKey().equals("__proto__")
                     || entry.getKey().equals("prototype")) throw new IllegalArgumentException("Invalid profile identifier");
-            if (validated.size() >= 128) break;
             if (!entry.getValue().isJsonObject()) throw new IllegalArgumentException("Invalid genetic profile");
             JsonObject value = entry.getValue().getAsJsonObject();
             if (!value.has("contributors") || value.get("contributors").getAsInt() < 2
@@ -144,7 +143,7 @@ public final class GeneticBehaviorEvolution {
                     throw new IllegalArgumentException("Out-of-range genetic value");
                 }
             }
-            validated.put(entry.getKey(), values);
+            if (validated.size() < 128) validated.put(entry.getKey(), values);
         }
         federatedGenes.clear();
         federatedGenes.putAll(validated);

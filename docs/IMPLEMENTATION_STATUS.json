@@ -53,7 +53,7 @@
       "description": "Runtime parity, entity performance, persistence and release hardening",
       "status": "NOT_STARTED",
       "files": ["docs/MULTI_LOADER.md"],
-      "evidence": "Existing build success does not establish runtime parity, recovery, or performance.",
+      "evidence": "Companion clients and four-artifact workflows are implemented and built; runtime interoperability, behavioral parity, recovery, performance, and release/dependency hardening remain unverified.",
       "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
     },
     {
@@ -62,7 +62,7 @@
       "description": "Persistent and federated genetic evolution",
       "status": "UNIT_TESTED",
       "files": ["ai-core/src/main/java/com/minecraft/gancity/ml/GeneticBehaviorEvolution.java", "ai-core/src/test/java/com/minecraft/gancity/ml/GeneticBehaviorEvolutionTest.java", "src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java"],
-      "evidence": "Actions run 48378658695 passed Worker tests and all four genetic unit tests on each loader. Updated Worker deployment and in-game, cross-server behavior remain unverified.",
+      "evidence": "Actions run 48378658695 passed Worker tests and all four genetic unit tests on each loader. Configurable mutation/crossover, diversity controls, measured fitness, Worker deployment, and in-game cross-server behavior remain outstanding. Sorted exports and remote retention can starve profiles beyond their limits.",
       "forge": "UNIT_TESTED", "fabric": "UNIT_TESTED", "runtime": "NOT_STARTED"
     }
   ]

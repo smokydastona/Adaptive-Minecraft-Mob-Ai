@@ -15,4 +15,7 @@ unless a real supported runtime is exercised.
 | Optional mod integrations | IMPLEMENTED | Loader-specific gaps documented in `MULTI_LOADER.md` | NOT_STARTED |
 | Forge/Fabric builds | IMPLEMENTED | Actions run 48139582291 succeeded | Not gameplay verification |
 
-This matrix is preliminary and does not establish a complete feature inventory.
+This matrix records the original audit baseline and does not establish a complete
+feature inventory. Several baseline findings, including the training-update
+defect, have since been addressed; see `../IMPLEMENTATION_STATUS.md` for current
+evidence and remaining work.

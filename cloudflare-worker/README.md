@@ -93,7 +93,10 @@ send bounded per-profile averages from locally evaluated genomes, not genome
 IDs or player IDs. The Worker retains the latest contribution per server for
 24 hours, requires at least two contributors per profile, and returns median
 genes. Clients validate the response and occasionally blend 20% of the shared
-values into newly created genomes. Existing mobs are not rewritten. Uploads use
+values into newly created genomes. They validate all returned profiles before
+replacing their previous influence, but retain at most 128 profiles. Exports
+are limited to the first 32 sorted eligible profiles, so additional profiles
+can currently be starved. Existing mobs are not rewritten. Uploads use
 the same optional API-key authentication and include replay IDs and timestamps;
 the Worker also applies per-server rate limits and input size bounds. A shared
 key and self-declared server ID cannot prevent Sybil attacks or guarantee honest
