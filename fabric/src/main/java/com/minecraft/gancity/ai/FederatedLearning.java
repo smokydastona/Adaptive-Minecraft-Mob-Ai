@@ -3,6 +3,7 @@ package com.minecraft.gancity.ai;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import org.slf4j.Logger;
+import com.google.gson.JsonObject;
 
 import java.nio.file.*;
 import java.util.*;
@@ -32,7 +33,9 @@ public class FederatedLearning {
     // Sync Configuration
     private static final long SYNC_INTERVAL_MS = 300_000; // 5 minutes (submit)
     private static final long PULL_INTERVAL_MS = 600_000; // 10 minutes (download)
-    private static final int MIN_DATA_POINTS = 10; // Minimum data before submitting
+    // Minimum data before submitting.
+    // Too high causes perpetual "heartbeat-only" federation on low-activity servers.
+    private static final int MIN_DATA_POINTS = 3;
 
     // Memory Management
     private static final int MAX_TACTICS_PER_MOB = 50; // Keep top 50 tactics per mob type
@@ -76,6 +79,10 @@ public class FederatedLearning {
     private long lastPullTime = 0;
 
     public FederatedLearning(Path localDataPath, String apiEndpoint) {
+        this(localDataPath, apiEndpoint, null);
+    }
+
+    public FederatedLearning(Path localDataPath, String apiEndpoint, String contributionApiKey) {
         // Check if feature is enabled globally
         if (!FEATURE_ENABLED) {
             LOGGER.info("Federated Learning is disabled via feature flag");
@@ -87,7 +94,8 @@ public class FederatedLearning {
 
         if (syncEnabled) {
             // Initialize Cloudflare API client
-            this.apiClient = new CloudflareAPIClient(apiEndpoint);
+            this.apiClient = new CloudflareAPIClient(apiEndpoint, contributionApiKey,
+                localDataPath.resolve("identity"));
 
             // ✅ FIX #1: FORCED BOOTSTRAP PULL - Always fetch global model on startup
             LOGGER.info("Federated Learning enabled - API: {}", apiEndpoint);
@@ -141,6 +149,7 @@ public class FederatedLearning {
         submission.addOutcome(reward, success);
         totalDataPointsContributed++;
 
+        // Track first encounters for heartbeat metadata only.
         // IMPORTANT: Do not upload single-action "bootstrap" tactics here.
         // The coordinator accepts only one upload per (serverId,mobType) per round;
         // a single-action bootstrap would lock out a later richer multi-action model.
@@ -168,73 +177,93 @@ public class FederatedLearning {
             return;
         }
 
-        // ⚡ CRITICAL: Snapshot submissions for async processing (don't block this method)
+        // ⚡ CRITICAL: Copy submissions for async processing (don't block this method)
         final Map<String, TacticSubmission> submissionsToUpload = new Object2ObjectOpenHashMap<>(pendingSubmissions);
+        final int submissionCount = submissionsToUpload.size();
 
         // Fire and forget - submit async on API client's executor
         CompletableFuture.runAsync(() -> {
             try {
-                // Group by mobType so we upload one multi-action model per mobType per round.
-                Map<String, Map<String, TacticSubmission>> byMob = new HashMap<>();
+                LOGGER.info("Submitting {} local tactics to global repository...", submissionCount);
+
+                // Group by mobType so we upload ONE model per mobType.
+                // The coordinator enforces one upload per (serverId,mobType) per round.
+                final Map<String, java.util.List<TacticSubmission>> byMob = new java.util.HashMap<>();
                 for (TacticSubmission submission : submissionsToUpload.values()) {
-                    if (submission == null || !submission.isValid()) {
-                        continue;
-                    }
-                    byMob.computeIfAbsent(submission.mobType, k -> new HashMap<>()).put(submission.action, submission);
+                    byMob.computeIfAbsent(submission.mobType, k -> new java.util.ArrayList<>()).add(submission);
                 }
 
-                int uploadedMobModels = 0;
-                int skippedSingleAction = 0;
-                Set<String> uploadedKeys = new HashSet<>();
+                int mobUploadsOk = 0;
+                int mobUploadsFail = 0;
 
-                for (Map.Entry<String, Map<String, TacticSubmission>> mobEntry : byMob.entrySet()) {
+                final java.util.Set<String> uploadedKeys = new java.util.HashSet<>();
+                int mobUploadsSkipped = 0;
+
+                for (Map.Entry<String, java.util.List<TacticSubmission>> mobEntry : byMob.entrySet()) {
                     String mobType = mobEntry.getKey();
-                    Map<String, TacticSubmission> actions = mobEntry.getValue();
-                    if (mobType == null || actions == null) {
-                        continue;
+                    java.util.List<TacticSubmission> submissions = mobEntry.getValue();
+
+                    JsonObject tactics = new JsonObject();
+                    for (TacticSubmission submission : submissions) {
+                        if (submission == null || !submission.isValid()) continue;
+
+                        JsonObject tacticData = new JsonObject();
+                        tacticData.addProperty("avgReward", submission.getAverageReward());
+                        tacticData.addProperty("totalReward", submission.getTotalReward());
+                        tacticData.addProperty("count", submission.getTotalCount());
+                        tacticData.addProperty("successCount", submission.getSuccessCount());
+                        tacticData.addProperty("failureCount", submission.getFailureCount());
+                        tacticData.addProperty("successRate", submission.getSuccessRate());
+                        tacticData.addProperty("weightedAvgReward", submission.getAverageReward());
+                        tacticData.addProperty("momentum", 0.0);
+                        tacticData.addProperty("lastUpdate", System.currentTimeMillis());
+                        tactics.add(submission.action, tacticData);
                     }
+
+                    if (tactics.size() == 0) continue;
 
                     // Avoid uploading 1-action models that would freeze observability for this mobType in the round.
-                    if (actions.size() < 2) {
-                        skippedSingleAction++;
+                    if (tactics.size() < 2) {
+                        mobUploadsSkipped++;
                         continue;
                     }
 
-                    Map<String, CloudflareAPIClient.ModelTactic> model = new HashMap<>();
-                    for (TacticSubmission s : actions.values()) {
-                        model.put(s.action, new CloudflareAPIClient.ModelTactic(
-                            s.getAverageReward(),
-                            s.totalReward,
-                            s.getTotalCount(),
-                            s.getSuccessCount(),
-                            s.getFailureCount(),
-                            s.getSuccessRate()
-                        ));
-                    }
-
-                    boolean ok = apiClient.submitTacticsModel(mobType, model, false);
+                    boolean ok = apiClient.submitTacticsModel(mobType, tactics, false);
                     if (ok) {
-                        uploadedMobModels++;
-                        for (String action : actions.keySet()) {
-                            uploadedKeys.add(mobType + ":" + action);
+                        mobUploadsOk++;
+                        // Remove only what we successfully uploaded; keep other mobTypes accumulating.
+                        for (TacticSubmission submission : submissions) {
+                            if (submission == null || !submission.isValid()) continue;
+                            uploadedKeys.add(submission.mobType + ":" + submission.action);
                         }
+                    } else {
+                        mobUploadsFail++;
                     }
                 }
 
-                if (uploadedMobModels > 0) {
+                if (mobUploadsOk > 0) {
+                    LOGGER.info("Successfully submitted {} mob models ({} failed, {} skipped)", mobUploadsOk, mobUploadsFail, mobUploadsSkipped);
+                    lastSyncTime = currentTime;
+
                     for (String key : uploadedKeys) {
                         pendingSubmissions.remove(key);
                     }
-                    totalDataPointsContributed = pendingSubmissions.values().stream().mapToLong(s -> s.getTotalCount()).sum();
-                    lastSyncTime = currentTime;
-                    LOGGER.info("Submitted {} mob models (skipped {} single-action models)", uploadedMobModels, skippedSingleAction);
+
+                    // Recompute contributed points from remaining pending submissions.
+                    int remaining = 0;
+                    for (TacticSubmission submission : pendingSubmissions.values()) {
+                        if (submission == null) continue;
+                        remaining += submission.getTotalCount();
+                    }
+                    totalDataPointsContributed = remaining;
                 } else {
-                    LOGGER.info("No eligible mob models to submit (likely single-action only)");
+                    LOGGER.warn("No mob models submitted ({} attempted, {} skipped for <2 actions)", byMob.size(), mobUploadsSkipped);
                 }
-            } catch (Exception e) {
-                LOGGER.error("Error submitting tactics (non-critical): {}", e.getMessage());
-            }
-        }, apiClient.executor); // ⚡ Use API client's executor for true async
+
+        } catch (Exception e) {
+            LOGGER.error("Error submitting tactics (non-critical): {}", e.getMessage());
+        }
+    }, apiClient.executor); // ⚡ Use API client's executor for true async
     }
 
     /**
@@ -286,11 +315,53 @@ public class FederatedLearning {
 
                 // If we have pending submissions, upload those
                 if (!pendingSubmissions.isEmpty()) {
-                    LOGGER.info("📤 Force-uploading pending tactics (mobType batched)");
-                    forceSubmitLocalTactics();
+                    LOGGER.info("📤 Uploading {} pending tactics", pendingSubmissions.size());
+                    // Use the same batch model upload used by scheduled submissions.
+                    // This avoids collapsing the action space to 1 per mobType per round.
+                    final Map<String, java.util.List<TacticSubmission>> byMob = new java.util.HashMap<>();
+                    for (TacticSubmission submission : pendingSubmissions.values()) {
+                        byMob.computeIfAbsent(submission.mobType, k -> new java.util.ArrayList<>()).add(submission);
+                    }
+                    for (Map.Entry<String, java.util.List<TacticSubmission>> mobEntry : byMob.entrySet()) {
+                        String mobType = mobEntry.getKey();
+                        JsonObject tactics = new JsonObject();
+                        for (TacticSubmission submission : mobEntry.getValue()) {
+                            if (submission == null || !submission.isValid()) continue;
+                            JsonObject tacticData = new JsonObject();
+                            tacticData.addProperty("avgReward", submission.getAverageReward());
+                            tacticData.addProperty("totalReward", submission.getTotalReward());
+                            tacticData.addProperty("count", submission.getTotalCount());
+                            tacticData.addProperty("successCount", submission.getSuccessCount());
+                            tacticData.addProperty("failureCount", submission.getFailureCount());
+                            tacticData.addProperty("successRate", submission.getSuccessRate());
+                            tacticData.addProperty("weightedAvgReward", submission.getAverageReward());
+                            tacticData.addProperty("momentum", 0.0);
+                            tacticData.addProperty("lastUpdate", System.currentTimeMillis());
+                            tactics.add(submission.action, tacticData);
+                        }
+
+                        // Only upload when we have at least 2 actions for this mobType.
+                        if (tactics.size() >= 2) {
+                            boolean ok = apiClient.submitTacticsModel(mobType, tactics, false);
+                            if (ok) {
+                                for (TacticSubmission submission : mobEntry.getValue()) {
+                                    if (submission == null || !submission.isValid()) continue;
+                                    pendingSubmissions.remove(submission.mobType + ":" + submission.action);
+                                }
+                            }
+                        }
+                    }
+                    int remaining = 0;
+                    for (TacticSubmission submission : pendingSubmissions.values()) {
+                        if (submission == null) continue;
+                        remaining += submission.getTotalCount();
+                    }
+                    totalDataPointsContributed = remaining;
                 } else {
                     // Do NOT seed synthetic tactics.
+                    // Heartbeat is sufficient for connectivity; synthetic actions freeze observability.
                     LOGGER.info("📡 No pending tactics to upload (skipping synthetic seeding)");
+                    apiClient.sendHeartbeat(new java.util.ArrayList<>(firstEncounters));
                 }
 
                 lastSyncTime = System.currentTimeMillis();
@@ -364,6 +435,21 @@ public class FederatedLearning {
             for (Map.Entry<String, Object> entry : tactics.entrySet()) {
                 String mobType = entry.getKey();
                 Map<String, Object> mobData = (Map<String, Object>) entry.getValue();
+
+                // Compatibility: Cloudflare worker publishes per-mob data as an action-map:
+                //   tactics: { zombie: { "melee_attack": {...}, "circle_strafe": {...} }, ... }
+                // Client-side validation expects each mob entry to contain a nested "tactics" object.
+                if (mobData != null && !mobData.containsKey("tactics") && looksLikeActionTacticsMap(mobData)) {
+                    Map<String, Object> wrapped = new HashMap<>();
+                    wrapped.put("tactics", mobData);
+                    mobData = wrapped;
+                }
+
+                if (mobData == null) {
+                    LOGGER.error("❌ Null mob data for {} - skipping entire mob type", mobType);
+                    totalTacticsRejected++;
+                    continue;
+                }
 
                 // ✅ VALIDATE MOB-LEVEL DATA
                 if (!TacticDataValidator.validateMobData(mobData, mobType)) {
@@ -481,6 +567,31 @@ public class FederatedLearning {
             LOGGER.error("Error applying global tactics: {}", e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * Detects the worker's mob payload shape where the mob entry is directly a map of
+     * { actionName -> tacticDataMap }.
+     */
+    private boolean looksLikeActionTacticsMap(Map<String, Object> mobData) {
+        if (mobData == null || mobData.isEmpty()) return false;
+
+        int mapValues = 0;
+        for (Map.Entry<String, Object> e : mobData.entrySet()) {
+            String key = e.getKey();
+
+            // If it already contains known per-tactic fields at the top level, it's not an action-map.
+            if ("avgReward".equals(key) || "count".equals(key) || "successRate".equals(key)) {
+                return false;
+            }
+
+            if (!(e.getValue() instanceof Map)) {
+                return false;
+            }
+            mapValues++;
+        }
+
+        return mapValues > 0;
     }
 
     /**
@@ -607,40 +718,9 @@ public class FederatedLearning {
             for (Map.Entry<String, Object> entry : allTactics.entrySet()) {
                 String mobType = entry.getKey();
                 Map<String, Object> mobData = (Map<String, Object>) entry.getValue();
+                List<Map<String, Object>> allMobTactics = (List<Map<String, Object>>) mobData.get("tactics");
 
-                Object tacticsObj = mobData != null ? mobData.get("tactics") : null;
-                List<Map<String, Object>> allMobTactics = new ArrayList<>();
-
-                if (tacticsObj instanceof List<?> list) {
-                    for (Object item : list) {
-                        if (item instanceof Map) {
-                            allMobTactics.add((Map<String, Object>) item);
-                        }
-                    }
-                } else if (tacticsObj instanceof Map<?, ?> map) {
-                    // Some payloads are action -> stats maps; convert to the list-of-maps shape expected below.
-                    for (Map.Entry<?, ?> tacticEntry : map.entrySet()) {
-                        String action = String.valueOf(tacticEntry.getKey());
-                        Map<String, Object> tacticData = new HashMap<>();
-                        tacticData.put("action", action);
-
-                        Object statsObj = tacticEntry.getValue();
-                        if (statsObj instanceof Map<?, ?> statsMap) {
-                            for (Map.Entry<?, ?> stat : statsMap.entrySet()) {
-                                if (stat.getKey() != null) {
-                                    tacticData.put(String.valueOf(stat.getKey()), stat.getValue());
-                                }
-                            }
-                        } else if (statsObj instanceof Number n) {
-                            // Simple action -> weight/reward map
-                            tacticData.put("avgReward", n);
-                        }
-
-                        allMobTactics.add(tacticData);
-                    }
-                }
-
-                if (allMobTactics.isEmpty()) continue;
+                if (allMobTactics == null || allMobTactics.isEmpty()) continue;
 
                 // Get currently active tactics for this mob
                 Map<String, GlobalTactic> activeTactics = globalTacticPool.getOrDefault(
@@ -650,9 +730,6 @@ public class FederatedLearning {
                 List<Map<String, Object>> prunedTactics = new ArrayList<>();
                 for (Map<String, Object> tacticData : allMobTactics) {
                     String action = (String) tacticData.get("action");
-                    if (action == null || action.isBlank()) {
-                        continue;
-                    }
                     if (!activeTactics.containsKey(action)) {
                         prunedTactics.add(tacticData);
                     }
@@ -828,61 +905,73 @@ public class FederatedLearning {
         }
 
         try {
-            Map<String, Map<String, TacticSubmission>> byMob = new HashMap<>();
-            for (TacticSubmission submission : new ArrayList<>(pendingSubmissions.values())) {
-                if (submission == null || !submission.isValid()) {
-                    continue;
-                }
-                byMob.computeIfAbsent(submission.mobType, k -> new HashMap<>()).put(submission.action, submission);
+            LOGGER.info("Force uploading {} local tactics to global repository...", pendingSubmissions.size());
+
+            // Force submit using the same per-mobType multi-action model upload,
+            // while avoiding 1-action uploads that would lock the round.
+            final Map<String, java.util.List<TacticSubmission>> byMob = new java.util.HashMap<>();
+            for (TacticSubmission submission : pendingSubmissions.values()) {
+                byMob.computeIfAbsent(submission.mobType, k -> new java.util.ArrayList<>()).add(submission);
             }
 
-            int uploadedMobModels = 0;
-            int skippedSingleAction = 0;
-            Set<String> uploadedKeys = new HashSet<>();
+            int mobUploadsOk = 0;
+            int mobUploadsFail = 0;
+            int mobUploadsSkipped = 0;
+            final java.util.Set<String> uploadedKeys = new java.util.HashSet<>();
 
-            for (Map.Entry<String, Map<String, TacticSubmission>> mobEntry : byMob.entrySet()) {
+            for (Map.Entry<String, java.util.List<TacticSubmission>> mobEntry : byMob.entrySet()) {
                 String mobType = mobEntry.getKey();
-                Map<String, TacticSubmission> actions = mobEntry.getValue();
-                if (mobType == null || actions == null) {
+
+                JsonObject tactics = new JsonObject();
+                for (TacticSubmission submission : mobEntry.getValue()) {
+                    if (submission == null || !submission.isValid()) continue;
+                    JsonObject tacticData = new JsonObject();
+                    tacticData.addProperty("avgReward", submission.getAverageReward());
+                    tacticData.addProperty("totalReward", submission.getTotalReward());
+                    tacticData.addProperty("count", submission.getTotalCount());
+                    tacticData.addProperty("successCount", submission.getSuccessCount());
+                    tacticData.addProperty("failureCount", submission.getFailureCount());
+                    tacticData.addProperty("successRate", submission.getSuccessRate());
+                    tacticData.addProperty("weightedAvgReward", submission.getAverageReward());
+                    tacticData.addProperty("momentum", 0.0);
+                    tacticData.addProperty("lastUpdate", System.currentTimeMillis());
+                    tactics.add(submission.action, tacticData);
+                }
+
+                if (tactics.size() == 0) continue;
+                if (tactics.size() < 2) {
+                    mobUploadsSkipped++;
                     continue;
                 }
 
-                // Avoid uploading 1-action models that would freeze observability for this mobType in the round.
-                if (actions.size() < 2) {
-                    skippedSingleAction++;
-                    continue;
-                }
-
-                Map<String, CloudflareAPIClient.ModelTactic> model = new HashMap<>();
-                for (TacticSubmission s : actions.values()) {
-                    model.put(s.action, new CloudflareAPIClient.ModelTactic(
-                        s.getAverageReward(),
-                        s.totalReward,
-                        s.getTotalCount(),
-                        s.getSuccessCount(),
-                        s.getFailureCount(),
-                        s.getSuccessRate()
-                    ));
-                }
-
-                boolean ok = apiClient.submitTacticsModel(mobType, model, false);
+                boolean ok = apiClient.submitTacticsModel(mobType, tactics, false);
                 if (ok) {
-                    uploadedMobModels++;
-                    for (String action : actions.keySet()) {
-                        uploadedKeys.add(mobType + ":" + action);
+                    mobUploadsOk++;
+                    for (TacticSubmission submission : mobEntry.getValue()) {
+                        if (submission == null || !submission.isValid()) continue;
+                        uploadedKeys.add(submission.mobType + ":" + submission.action);
                     }
+                } else {
+                    mobUploadsFail++;
                 }
             }
 
-            if (uploadedMobModels > 0) {
+            if (mobUploadsOk > 0) {
+                LOGGER.info("✓ Uploaded {} mob models to Cloudflare ({} failed, {} skipped)", mobUploadsOk, mobUploadsFail, mobUploadsSkipped);
+                lastSyncTime = System.currentTimeMillis();
+
                 for (String key : uploadedKeys) {
                     pendingSubmissions.remove(key);
                 }
-                totalDataPointsContributed = pendingSubmissions.values().stream().mapToLong(s -> s.getTotalCount()).sum();
-                lastSyncTime = System.currentTimeMillis();
-                LOGGER.info("✓ Uploaded {} mob models to Cloudflare (skipped {} single-action models)", uploadedMobModels, skippedSingleAction);
+
+                int remaining = 0;
+                for (TacticSubmission submission : pendingSubmissions.values()) {
+                    if (submission == null) continue;
+                    remaining += submission.getTotalCount();
+                }
+                totalDataPointsContributed = remaining;
             } else {
-                LOGGER.info("No eligible multi-action models to upload (skipped {})", skippedSingleAction);
+                LOGGER.warn("⚠ Failed to upload any mob models to API ({} skipped for <2 actions)", mobUploadsSkipped);
             }
 
         } catch (Exception e) {
@@ -974,6 +1063,10 @@ public class FederatedLearning {
 
         public float getAverageReward() {
             return totalCount > 0 ? totalReward / totalCount : 0.0f;
+        }
+
+        public float getTotalReward() {
+            return totalReward;
         }
 
         /**

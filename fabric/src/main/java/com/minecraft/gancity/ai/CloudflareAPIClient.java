@@ -14,6 +14,8 @@ import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.concurrent.*;
@@ -39,6 +41,8 @@ public class CloudflareAPIClient {
 
     // Configuration
     private final String apiEndpoint;
+    private final String contributionApiKey;
+    private final Path identityPath;
     private final int connectTimeoutMs = 5000;  // 5 seconds
     private final int readTimeoutMs = 10000;    // 10 seconds
     private final int maxRetries = 3;
@@ -60,7 +64,7 @@ public class CloudflareAPIClient {
     private final TacticsCache cache = new TacticsCache(); // 5min TTL cache
     private final DirtyFlagTracker dirtyTracker = new DirtyFlagTracker();
     private final DownloadThrottler downloadThrottler = new DownloadThrottler(3, 60000); // 3 requests per minute
-    private final String serverId = generateServerId(); // Unique server identifier
+    private final String serverId; // Stable server identity
 
     // Statistics
     private long totalSubmissions = 0;
@@ -73,7 +77,14 @@ public class CloudflareAPIClient {
     private long cacheMisses = 0;
 
     public CloudflareAPIClient(String apiEndpoint) {
+        this(apiEndpoint, null, null);
+    }
+
+    public CloudflareAPIClient(String apiEndpoint, String contributionApiKey, Path identityPath) {
         this.apiEndpoint = apiEndpoint.endsWith("/") ? apiEndpoint : apiEndpoint + "/";
+        this.contributionApiKey = contributionApiKey;
+        this.identityPath = identityPath;
+        this.serverId = loadOrCreateServerId();
         LOGGER.info("CloudflareAPIClient initialized - Endpoint: {}", this.apiEndpoint);
         LOGGER.info("Optimizations enabled: GZIP compression, smart caching, FastUtil collections");
     }
@@ -177,6 +188,7 @@ public class CloudflareAPIClient {
             payload.add("tactics", tactics);
             payload.addProperty("timestamp", System.currentTimeMillis());
             payload.addProperty("version", 1);
+            payload.addProperty("submissionId", java.util.UUID.randomUUID().toString());
             if (bootstrap) {
                 payload.addProperty("bootstrap", true);
             }
@@ -205,58 +217,19 @@ public class CloudflareAPIClient {
     }
 
     /**
-     * Submit a multi-action model for a single mobType in one upload.
-     *
-     * Rationale: the coordinator accepts only one upload per (serverId,mobType) per round,
-     * so sending each action separately can lock out richer models.
+     * Submit a full tactics model for a single mobType in one upload.
+     * This is required because the worker allows only one upload per (serverId,mobType) per round.
+     * If we upload one action at a time, the action space collapses to 1.
      */
-    public boolean submitTacticsModel(String mobType, Map<String, ModelTactic> tacticsModel, boolean bootstrap) {
+    public boolean submitTacticsModel(String mobType, JsonObject tactics, boolean bootstrap) {
         try {
             if (mobType == null || mobType.isEmpty()) {
-                LOGGER.error("Cannot submit model with null/empty mobType");
+                LOGGER.error("Cannot submit tactics model with null/empty mobType");
                 return false;
             }
-            if (tacticsModel == null || tacticsModel.isEmpty()) {
-                LOGGER.warn("Cannot submit empty model for {}", mobType);
+            if (tactics == null || tactics.size() == 0) {
+                LOGGER.warn("Skipping tactics model upload for {} (empty tactics)", mobType);
                 return false;
-            }
-
-            JsonObject tactics = new JsonObject();
-            for (Map.Entry<String, ModelTactic> entry : tacticsModel.entrySet()) {
-                String action = entry.getKey();
-                ModelTactic tactic = entry.getValue();
-                if (action == null || action.isEmpty() || tactic == null) {
-                    continue;
-                }
-
-                if (!tactic.isValid()) {
-                    LOGGER.debug("Skipping invalid model tactic for {}: {}", mobType, action);
-                    continue;
-                }
-
-                JsonObject tacticData = new JsonObject();
-                tacticData.addProperty("avgReward", tactic.avgReward);
-                tacticData.addProperty("totalReward", tactic.totalReward);
-                tacticData.addProperty("count", tactic.count);
-                tacticData.addProperty("successCount", tactic.successCount);
-                tacticData.addProperty("failureCount", tactic.failureCount);
-                tacticData.addProperty("successRate", tactic.successRate);
-                tacticData.addProperty("weightedAvgReward", tactic.avgReward);
-                tacticData.addProperty("momentum", 0.0);
-                tacticData.addProperty("lastUpdate", System.currentTimeMillis());
-                tactics.add(action, tacticData);
-            }
-
-            if (tactics.size() == 0) {
-                LOGGER.warn("No valid tactics to submit for {}", mobType);
-                return false;
-            }
-
-            // Mark as dirty for potential batching/visibility
-            for (String action : tacticsModel.keySet()) {
-                if (action != null && !action.isEmpty()) {
-                    dirtyTracker.markDirty(mobType, action);
-                }
             }
 
             JsonObject payload = new JsonObject();
@@ -266,6 +239,7 @@ public class CloudflareAPIClient {
             payload.add("tactics", tactics);
             payload.addProperty("timestamp", System.currentTimeMillis());
             payload.addProperty("version", 1);
+            payload.addProperty("submissionId", java.util.UUID.randomUUID().toString());
             if (bootstrap) {
                 payload.addProperty("bootstrap", true);
             }
@@ -281,35 +255,8 @@ public class CloudflareAPIClient {
             return false;
         } catch (Exception e) {
             failedSubmissions++;
-            LOGGER.warn("Failed to submit tactics model: {}", e.getMessage());
+            LOGGER.warn("Failed to submit tactics model for {}: {}", mobType, e.getMessage());
             return false;
-        }
-    }
-
-    public static final class ModelTactic {
-        public final float avgReward;
-        public final float totalReward;
-        public final int count;
-        public final int successCount;
-        public final int failureCount;
-        public final float successRate;
-
-        public ModelTactic(float avgReward, float totalReward, int count, int successCount, int failureCount, float successRate) {
-            this.avgReward = avgReward;
-            this.totalReward = totalReward;
-            this.count = count;
-            this.successCount = successCount;
-            this.failureCount = failureCount;
-            this.successRate = successRate;
-        }
-
-        public boolean isValid() {
-            if (count <= 0) return false;
-            if (successCount < 0 || failureCount < 0) return false;
-            if (successCount + failureCount != count) return false;
-            if (Float.isNaN(avgReward) || Float.isInfinite(avgReward)) return false;
-            if (Float.isNaN(totalReward) || Float.isInfinite(totalReward)) return false;
-            return !(successRate < 0.0f || successRate > 1.0f);
         }
     }
 
@@ -444,9 +391,9 @@ public class CloudflareAPIClient {
             Map<String, Object> tactics = new Object2ObjectOpenHashMap<>();
             for (Map.Entry<String, JsonElement> mobEntry : tacticsJson.entrySet()) {
                 try {
-                    Map<String, Object> rawMobData = gson.fromJson(mobEntry.getValue(), Map.class);
-                    if (rawMobData != null && !rawMobData.isEmpty()) {
-                        tactics.put(mobEntry.getKey(), normalizeDownloadedMobData(mobEntry.getKey(), rawMobData));
+                    Map<String, Object> mobTactics = gson.fromJson(mobEntry.getValue(), Map.class);
+                    if (mobTactics != null && !mobTactics.isEmpty()) {
+                        tactics.put(mobEntry.getKey(), mobTactics);
                     }
                 } catch (Exception e) {
                     LOGGER.debug("Failed to parse tactics for {}: {}", mobEntry.getKey(), e.getMessage());
@@ -475,78 +422,6 @@ public class CloudflareAPIClient {
             LOGGER.warn("Failed to download tactics from API: {}", e.getMessage());
             return new Object2ObjectOpenHashMap<>();
         }
-    }
-
-    /**
-     * Normalizes backend payload differences so downstream code always sees:
-     * mobData = { tactics: <List|Map>, aggregationMethod?: string, ... }
-     *
-     * This keeps upload formatting unchanged while being tolerant on download.
-     */
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> normalizeDownloadedMobData(String mobType, Map<String, Object> rawMobData) {
-        // If already in the expected schema, keep it.
-        if (rawMobData.containsKey("tactics")) {
-            return rawMobData;
-        }
-
-        // Some backends wrap the tactics object under a generic key.
-        for (String wrapperKey : new String[]{"data", "payload", "model", "value"}) {
-            Object wrapped = rawMobData.get(wrapperKey);
-            if (wrapped instanceof Map || wrapped instanceof java.util.List) {
-                Map<String, Object> normalized = new HashMap<>();
-                normalized.put("tactics", wrapped);
-                normalized.put("aggregationMethod", rawMobData.getOrDefault("aggregationMethod", "FedAvgM"));
-                if (rawMobData.containsKey("submissions")) {
-                    normalized.put("submissions", rawMobData.get("submissions"));
-                }
-                if (rawMobData.containsKey("serverId")) {
-                    normalized.put("serverId", rawMobData.get("serverId"));
-                }
-                return normalized;
-            }
-        }
-
-        // Some backends may use 'actions' instead of 'tactics'.
-        Object actionsObj = rawMobData.get("actions");
-        if (actionsObj instanceof Map || actionsObj instanceof java.util.List) {
-            Map<String, Object> normalized = new HashMap<>();
-            normalized.put("tactics", actionsObj);
-            normalized.put("aggregationMethod", rawMobData.getOrDefault("aggregationMethod", "FedAvgM"));
-            if (rawMobData.containsKey("submissions")) {
-                normalized.put("submissions", rawMobData.get("submissions"));
-            }
-            if (rawMobData.containsKey("serverId")) {
-                normalized.put("serverId", rawMobData.get("serverId"));
-            }
-            return normalized;
-        }
-
-        // If the mob object itself looks like a tactics map (action -> {avgReward,count,...}), wrap it.
-        boolean looksLikeTacticsMap = false;
-        for (Object value : rawMobData.values()) {
-            if (value instanceof Map) {
-                Map<String, Object> asMap = (Map<String, Object>) value;
-                if (asMap.containsKey("avgReward") || asMap.containsKey("count") || asMap.containsKey("successRate")) {
-                    looksLikeTacticsMap = true;
-                    break;
-                }
-            } else if (value instanceof Number || value instanceof Boolean || value instanceof String) {
-                // Some payloads may be a simple action -> weight/probability map.
-                looksLikeTacticsMap = true;
-            }
-        }
-
-        if (looksLikeTacticsMap) {
-            Map<String, Object> normalized = new HashMap<>();
-            normalized.put("tactics", rawMobData);
-            normalized.put("aggregationMethod", "FedAvgM");
-            return normalized;
-        }
-
-        // Unknown schema: return as-is (validator will reject, but we avoid crashing).
-        LOGGER.debug("Unknown mob tactics schema for {} (keys={})", mobType, rawMobData.keySet());
-        return rawMobData;
     }
 
     /**
@@ -633,6 +508,10 @@ public class CloudflareAPIClient {
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
                 conn.setRequestProperty("User-Agent", "MCA-AI-Enhanced/1.0");
+                if (contributionApiKey != null && !contributionApiKey.isBlank()) {
+                    conn.setRequestProperty("Authorization", "Bearer " + contributionApiKey);
+                    conn.setRequestProperty("X-AMAI-API-Key", contributionApiKey);
+                }
                 conn.setDoOutput(true);
                 conn.setConnectTimeout(connectTimeoutMs);
                 conn.setReadTimeout(readTimeoutMs);
@@ -847,11 +726,36 @@ public class CloudflareAPIClient {
      * Generate unique server ID for conflict resolution
      */
     private String generateServerId() {
-        // Use combination of timestamp, random value, and system properties
-        String seed = System.currentTimeMillis() + "-" +
-                      ThreadLocalRandom.current().nextLong() + "-" +
-                      System.getProperty("user.name", "unknown");
-        return Integer.toHexString(seed.hashCode());
+        return loadOrCreateServerId();
+    }
+
+    private String loadOrCreateServerId() {
+        if (identityPath != null) {
+            try {
+                Files.createDirectories(identityPath);
+                Path identityFile = identityPath.resolve("server.identity");
+                if (Files.isRegularFile(identityFile)) {
+                    String existing = Files.readString(identityFile).trim();
+                    if (!existing.isEmpty() && existing.length() <= 128 &&
+                            existing.matches("[A-Za-z0-9._-]+")) {
+                        return existing;
+                    }
+                }
+            } catch (Exception e) {
+                LOGGER.warn("Could not read persistent federation identity: {}", e.getMessage());
+            }
+        }
+
+        String identity = java.util.UUID.randomUUID().toString().replace("-", "");
+        if (identityPath != null) {
+            try {
+                Files.createDirectories(identityPath);
+                Files.writeString(identityPath.resolve("server.identity"), identity);
+            } catch (Exception e) {
+                LOGGER.warn("Could not persist federation identity: {}", e.getMessage());
+            }
+        }
+        return identity;
     }
 
     /**
@@ -1020,6 +924,7 @@ public class CloudflareAPIClient {
         try {
             JsonObject payload = new JsonObject();
             payload.addProperty("serverId", serverId);
+            payload.addProperty("submissionId", java.util.UUID.randomUUID().toString());
 
             com.google.gson.JsonArray mobsArray = new com.google.gson.JsonArray();
             for (String mobType : activeMobs) {
@@ -1091,6 +996,8 @@ public class CloudflareAPIClient {
     public boolean submitTierData(Map<String, Object> tierData) {
         try {
             JsonObject payload = new JsonObject();
+            payload.addProperty("serverId", serverId);
+            payload.addProperty("submissionId", java.util.UUID.randomUUID().toString());
 
             // Add experience map
             if (tierData.containsKey("experience")) {
@@ -1174,6 +1081,8 @@ public class CloudflareAPIClient {
     public void submitEpisodeData(Map<String, Object> episodeData) {
         try {
             JsonObject payload = new JsonObject();
+            payload.addProperty("serverId", serverId);
+            payload.addProperty("submissionId", java.util.UUID.randomUUID().toString());
 
             // Convert episode data to JSON
             for (Map.Entry<String, Object> entry : episodeData.entrySet()) {

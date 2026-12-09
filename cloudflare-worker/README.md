@@ -56,7 +56,14 @@ If you arent using the bundled default endpoint, set this in `config/adaptivemob
 [federated_learning]
 enableFederatedLearning = true
 cloudApiEndpoint = "https://YOUR_WORKER_SUBDOMAIN.workers.dev"
+cloudApiKey = "the-same-random-secret-configured-on-the-worker"
 ```
+
+Configure `FEDERATION_API_KEY` with `wrangler secret put FEDERATION_API_KEY`.
+When unset, authentication remains backward-compatible; set it before exposing a
+public deployment and configure the same value as `cloudApiKey` in every mod
+server. The key authenticates federation writes and is never included in
+download responses or GitHub observability logs.
 
 ## Local Development
 
@@ -72,10 +79,13 @@ the same server and mob during a round, with a limit of 64 uploads; identical
 timestamped retries and repeated batched uploads are rejected. Unknown fields,
 malformed identifiers, and out-of-bounds values are rejected. Namespaced modded
 mob identifiers are retained during aggregation.
-This does not authenticate contributors or prevent identity spoofing, poisoned
-valid-looking data, or abuse of other endpoints. Configure Cloudflare rate
-limits and access controls before relying on a public deployment. Existing
-stored data and the production Worker have not been independently audited.
+When `FEDERATION_API_KEY` is configured, public federation writes require the
+matching API key in `Authorization: Bearer` or `X-AMAI-API-Key`. Both Forge and
+Fabric persist a stable server identity and send replay-safe submission IDs.
+The Durable Object enforces upload, heartbeat, tier, and episode throttles,
+timestamp freshness for protocol v1, duplicate submission rejection, quality
+scoring, IQR trimming, and bounded effective experience counts. Existing stored
+data and the production Worker should still be reviewed before a public rollout.
 
 ## Privacy
 

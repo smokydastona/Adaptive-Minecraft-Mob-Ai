@@ -17,7 +17,12 @@ import { readUpload } from './uploadValidation.js';
 const MAX_INCREMENTAL_UPLOADS = 64;
 
 function uploadFingerprint(data) {
-  const serialized = JSON.stringify({ timestamp: data.timestamp, tactics: data.tactics });
+  const serialized = JSON.stringify({
+    timestamp: data.timestamp,
+    submissionId: data.submissionId,
+    nonce: data.nonce,
+    tactics: data.tactics
+  });
   let hash = 2166136261;
   for (let i = 0; i < serialized.length; i++) {
     hash ^= serialized.charCodeAt(i);
@@ -37,6 +42,8 @@ export class FederationCoordinator {
     this.models = null;
     this.globalModel = null;
     this.lastAggregation = null;
+    this.rateLimits = null;
+    this.seenSubmissionIds = null;
 
     // GitHub observability backlog (persisted)
     // Ensures every completed round is eventually written to GitHub, even if GitHub has transient failures.
@@ -75,6 +82,17 @@ export class FederationCoordinator {
 
     const url = new URL(request.url);
     const path = url.pathname;
+
+    const protectedWritePaths = new Set([
+      '/coordinator/upload',
+      '/coordinator/heartbeat',
+      '/coordinator/tiers/upload',
+      '/coordinator/episodes/upload'
+    ]);
+    if (protectedWritePaths.has(path) && request.method !== 'OPTIONS') {
+      const auth = this.requireAuthenticatedContributor(request);
+      if (auth) return auth;
+    }
 
     // Route handling
     if (path === '/coordinator/upload' && request.method === 'POST') {
@@ -394,6 +412,8 @@ export class FederationCoordinator {
     this.models = new Map();
     this.globalModel = null;
     this.lastAggregation = Date.now();
+    this.rateLimits = new Map();
+    this.seenSubmissionIds = new Map();
 
     await this.persistState();
 
@@ -411,6 +431,8 @@ export class FederationCoordinator {
     this.models = await this.state.storage.get('models') || new Map();
     this.globalModel = await this.state.storage.get('globalModel') || null;
     this.lastAggregation = await this.state.storage.get('lastAggregation') || Date.now();
+    this.rateLimits = await this.state.storage.get('rateLimits') || new Map();
+    this.seenSubmissionIds = await this.state.storage.get('seenSubmissionIds') || new Map();
 
     this.pendingRoundLogs = await this.state.storage.get('pendingRoundLogs') || [];
     this.lastGitHubLogError = await this.state.storage.get('lastGitHubLogError') || null;
@@ -493,6 +515,126 @@ export class FederationCoordinator {
     await this.persistGitHubLogState();
   }
 
+  requireAuthenticatedContributor(request) {
+    const configuredToken = this.env?.FEDERATION_API_KEY || this.env?.CONTRIBUTION_TOKEN;
+    if (!configuredToken) return null;
+
+    const authorization = request.headers.get('Authorization') || '';
+    const bearer = authorization.startsWith('Bearer ')
+      ? authorization.slice('Bearer '.length)
+      : '';
+    const headerToken = request.headers.get('X-AMAI-API-Key') || '';
+    const supplied = bearer || headerToken;
+
+    let valid = supplied.length === configuredToken.length;
+    if (valid) {
+      for (let i = 0; i < supplied.length; i++) {
+        if (supplied.charCodeAt(i) !== configuredToken.charCodeAt(i)) valid = false;
+      }
+    }
+
+    if (!valid) {
+      return new Response(JSON.stringify({
+        error: 'Unauthorized',
+        message: 'A valid federation API key is required'
+      }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    return null;
+  }
+
+  consumeRateLimit(identity, action, limit, windowMs) {
+    if (!identity) return { allowed: true, remaining: limit };
+    if (!this.rateLimits || !(this.rateLimits instanceof Map)) this.rateLimits = new Map();
+
+    const key = `${identity}:${action}`;
+    const now = Date.now();
+    for (const [key, bucket] of this.rateLimits.entries()) {
+      if (now - bucket.startedAt >= 24 * 60 * 60 * 1000) this.rateLimits.delete(key);
+      if (this.rateLimits.size >= 10000) break;
+    }
+    let bucket = this.rateLimits.get(key);
+    if (!bucket || now - bucket.startedAt >= windowMs) {
+      bucket = { startedAt: now, count: 0 };
+    }
+    if (bucket.count >= limit) {
+      this.rateLimits.set(key, bucket);
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterMs: Math.max(1, windowMs - (now - bucket.startedAt))
+      };
+    }
+    bucket.count++;
+    this.rateLimits.set(key, bucket);
+    return { allowed: true, remaining: Math.max(0, limit - bucket.count) };
+  }
+
+  currentRoundSubmissionKey(data) {
+    return data.submissionId || data.nonce || null;
+  }
+
+  isSubmissionReplay(data) {
+    const submissionId = this.currentRoundSubmissionKey(data);
+    if (!submissionId) return false;
+    if (!this.seenSubmissionIds || !(this.seenSubmissionIds instanceof Map)) {
+      this.seenSubmissionIds = new Map();
+    }
+    const roundKey = `${this.currentRound}:${submissionId}`;
+    return this.seenSubmissionIds.has(roundKey);
+  }
+
+  recordSubmission(data) {
+    const submissionId = this.currentRoundSubmissionKey(data);
+    if (!submissionId) return;
+    if (!this.seenSubmissionIds || !(this.seenSubmissionIds instanceof Map)) {
+      this.seenSubmissionIds = new Map();
+    }
+    this.seenSubmissionIds.set(`${this.currentRound}:${submissionId}`, Date.now());
+    for (const [key, timestamp] of this.seenSubmissionIds.entries()) {
+      if (Date.now() - timestamp > 24 * 60 * 60 * 1000) {
+        this.seenSubmissionIds.delete(key);
+      }
+    }
+    if (this.seenSubmissionIds.size > 10000) {
+      const entries = Array.from(this.seenSubmissionIds.entries())
+        .sort((a, b) => a[1] - b[1]);
+      for (let i = 0; i < entries.length - 10000; i++) {
+        this.seenSubmissionIds.delete(entries[i][0]);
+      }
+    }
+  }
+
+  scoreTacticModel(tactics) {
+    const entries = Object.values(tactics || {});
+    if (entries.length === 0) return 0;
+
+    let score = 0.25;
+    let countConfidence = 0;
+    let consistency = 0;
+    let validActions = 0;
+    for (const tactic of entries) {
+      if (!tactic || typeof tactic !== 'object') continue;
+      const count = Number(tactic.count);
+      if (!Number.isSafeInteger(count) || count < 1) continue;
+      validActions++;
+      const successCount = Number(tactic.successCount);
+      const failureCount = Number(tactic.failureCount);
+      if (Number.isSafeInteger(successCount) && Number.isSafeInteger(failureCount) &&
+          successCount >= 0 && failureCount >= 0 && successCount + failureCount === count) {
+        consistency += 1;
+      }
+      countConfidence += Math.log1p(Math.min(count, 100000));
+    }
+    if (validActions === 0) return 0;
+    score += 0.35 * (consistency / validActions);
+    score += 0.25 * Math.min(1, countConfidence / (validActions * 11));
+    score += 0.15 * Math.min(1, validActions / 4);
+    return Math.max(0.05, Math.min(1, score));
+  }
+
   /**
    * Handle model upload from a server
    */
@@ -506,6 +648,44 @@ export class FederationCoordinator {
     }
     const data = result.data;
     const { serverId, mobType, tactics, bootstrap } = data;
+
+    if (data.version === 1) {
+      const ageMs = Math.abs(Date.now() - data.timestamp);
+      if (ageMs > 15 * 60 * 1000) {
+        return new Response(JSON.stringify({
+          error: 'Stale or future timestamp',
+          message: 'Protocol v1 uploads must use a timestamp within 15 minutes'
+        }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
+    const remoteAddress = request.headers.get('CF-Connecting-IP') || '';
+    const uploadLimit = data.version === 1
+      ? Number.parseInt(this.env?.FEDERATION_UPLOAD_LIMIT || '12', 10)
+      : 128;
+    const uploadWindow = 60 * 60 * 1000;
+    const rateIdentity = remoteAddress ? `${serverId}@${remoteAddress}` : serverId;
+    const rate = this.consumeRateLimit(rateIdentity, 'upload', uploadLimit, uploadWindow);
+    if (!rate.allowed) {
+      await this.persistState();
+      return new Response(JSON.stringify({
+        error: 'Rate limit exceeded',
+        retryAfterMs: rate.retryAfterMs
+      }), {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': String(Math.ceil(rate.retryAfterMs / 1000))
+        }
+      });
+    }
+
+    if (this.isSubmissionReplay(data)) {
+      return this.duplicateUploadResponse();
+    }
 
     const contributorKey = `${serverId}:${mobType}`;
     const existingModel = this.models.get(contributorKey);
@@ -543,6 +723,7 @@ export class FederationCoordinator {
       this.models.set(contributorKey, {
         ...existingModel,
         tactics: mergedTactics,
+        quality: this.scoreTacticModel(mergedTactics),
         timestamp: Date.now(),
         incrementalUploads: (existingModel.incrementalUploads || 1) + 1,
         recentUploadFingerprints: data.timestamp === undefined
@@ -555,6 +736,8 @@ export class FederationCoordinator {
         contributor.lastUpload = Date.now();
         contributor.uploadCount++;
       }
+      await this.persistState();
+      this.recordSubmission(data);
       await this.persistState();
       return new Response(JSON.stringify({
         success: true,
@@ -587,12 +770,15 @@ export class FederationCoordinator {
       // Store model for this contributor
       this.models.set(contributorKey, {
         tactics,
+        quality: this.scoreTacticModel(tactics),
         timestamp: Date.now(),
         round: this.currentRound,
         incrementalUploads: Object.keys(tactics).length === 1 ? 1 : 0,
         recentUploadFingerprints: data.timestamp === undefined ? [] : [uploadFingerprint(data)]
       });
 
+      await this.persistState();
+      this.recordSubmission(data);
       await this.persistState();
 
       // GitHub observability (non-blocking)
@@ -641,12 +827,15 @@ export class FederationCoordinator {
 
     this.models.set(contributorKey, {
       tactics,
+      quality: this.scoreTacticModel(tactics),
       timestamp: Date.now(),
       round: this.currentRound,
       incrementalUploads: Object.keys(tactics).length === 1 ? 1 : 0,
       recentUploadFingerprints: data.timestamp === undefined ? [] : [uploadFingerprint(data)]
     });
 
+    await this.persistState();
+    this.recordSubmission(data);
     await this.persistState();
 
     // GitHub observability (non-blocking)
@@ -745,7 +934,10 @@ export class FederationCoordinator {
       if (!modelsByMob.has(mobType)) {
         modelsByMob.set(mobType, []);
       }
-      modelsByMob.get(mobType).push(modelData.tactics);
+      modelsByMob.get(mobType).push({
+        tactics: modelData.tactics,
+        quality: this.safeNumber(modelData.quality, this.scoreTacticModel(modelData.tactics))
+      });
     }
 
     const brain = this.getBrainConfig();
@@ -871,7 +1063,8 @@ export class FederationCoordinator {
     const aggregated = {};
 
     const allActions = new Set();
-    for (const tactics of tacticsList) {
+    for (const model of tacticsList) {
+      const tactics = model?.tactics || model;
       if (!tactics || typeof tactics !== 'object') continue;
       for (const action in tactics) {
         allActions.add(action);
@@ -884,7 +1077,8 @@ export class FederationCoordinator {
     for (const action of actions) {
       const observations = [];
 
-      for (const tactics of tacticsList) {
+      for (const model of tacticsList) {
+        const tactics = model?.tactics || model;
         const t = tactics?.[action];
         if (!t || typeof t !== 'object') continue;
 
@@ -897,8 +1091,11 @@ export class FederationCoordinator {
         const totalCount = Math.max(count, successCount + failureCount, 1);
         const successRateRaw = this.clamp01(this.safeNumber(t.successRate, successCount / totalCount));
 
-        // Weight is sqrt(count) to reduce dominance from a single server.
-        const weight = Math.max(1, Math.sqrt(totalCount));
+        // Quality-adjusted confidence: sqrt(count) limits dominance while
+        // consistent, data-rich submissions receive more influence.
+        const quality = this.clamp01(this.safeNumber(model?.quality, 0.5));
+        const effectiveCount = Math.min(totalCount, 100000);
+        const weight = Math.max(0.05, Math.sqrt(effectiveCount) * quality);
 
         observations.push({
           count: totalCount,
@@ -1152,13 +1349,42 @@ export class FederationCoordinator {
    * Handle heartbeat ping from client
    */
   async handleHeartbeat(request) {
-    const data = await request.json();
+    let data;
+    try {
+      data = await request.json();
+    } catch {
+      return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
     const { serverId, activeMobs } = data;
 
-    if (!serverId) {
+    if (typeof serverId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(serverId)) {
       return new Response(JSON.stringify({ error: 'Missing serverId' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    if (activeMobs !== undefined &&
+        (!Array.isArray(activeMobs) ||
+         activeMobs.length > 64 ||
+         activeMobs.some(mob => typeof mob !== 'string' || mob.length > 128))) {
+      return new Response(JSON.stringify({ error: 'Invalid activeMobs' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    const heartbeatLimit = Number.parseInt(this.env?.FEDERATION_HEARTBEAT_LIMIT || '30', 10);
+    const heartbeatRate = this.consumeRateLimit(serverId, 'heartbeat', heartbeatLimit, 60 * 1000);
+    if (!heartbeatRate.allowed) {
+      await this.persistState();
+      return new Response(JSON.stringify({
+        error: 'Rate limit exceeded',
+        retryAfterMs: heartbeatRate.retryAfterMs
+      }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(heartbeatRate.retryAfterMs / 1000)) }
       });
     }
 
@@ -1174,6 +1400,8 @@ export class FederationCoordinator {
     }
 
     if (updated > 0) {
+      await this.persistState();
+    } else {
       await this.persistState();
     }
 
@@ -1198,6 +1426,8 @@ export class FederationCoordinator {
     await this.state.storage.put('models', this.models);
     await this.state.storage.put('globalModel', this.globalModel);
     await this.state.storage.put('lastAggregation', this.lastAggregation);
+    await this.state.storage.put('rateLimits', this.rateLimits);
+    await this.state.storage.put('seenSubmissionIds', this.seenSubmissionIds);
   }
   
   // ==================== TIER PROGRESSION ENDPOINTS (HNN-INSPIRED) ====================
@@ -1208,11 +1438,40 @@ export class FederationCoordinator {
   async handleTierUpload(request) {
     try {
       const data = await request.json();
-      const { experience, tiers } = data;
+      const { serverId, submissionId, experience, tiers } = data;
       
       if (!experience || !tiers) {
         return new Response(JSON.stringify({ error: 'Missing tier data' }), {
           status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      if (typeof serverId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(serverId)) {
+        return new Response(JSON.stringify({ error: 'Missing or invalid serverId' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      const tierLimit = Number.parseInt(this.env?.FEDERATION_WRITE_LIMIT || '60', 10);
+      const tierRate = this.consumeRateLimit(serverId, 'tiers', tierLimit, 60 * 60 * 1000);
+      if (!tierRate.allowed) {
+        await this.persistState();
+        return new Response(JSON.stringify({ error: 'Rate limit exceeded', retryAfterMs: tierRate.retryAfterMs }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(tierRate.retryAfterMs / 1000)) }
+        });
+      }
+      if (submissionId !== undefined &&
+          (typeof submissionId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(submissionId))) {
+        return new Response(JSON.stringify({ error: 'Invalid submissionId' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      const replayData = { submissionId: submissionId || `tiers:${Date.now()}:${serverId}` };
+      if (this.isSubmissionReplay(replayData)) {
+        return new Response(JSON.stringify({ error: 'Replay submission rejected' }), {
+          status: 409,
           headers: { 'Content-Type': 'application/json' }
         });
       }
@@ -1231,6 +1490,8 @@ export class FederationCoordinator {
       
       // Save updated tier data
       await this.state.storage.put('tierData', globalTierData);
+      this.recordSubmission(replayData);
+      await this.persistState();
       
       console.log(`📊 Tier data updated: ${Object.keys(experience).length} mob types`);
       
@@ -1290,6 +1551,8 @@ export class FederationCoordinator {
     try {
       const episode = await request.json();
       const {
+        serverId,
+        submissionId,
         mobType,
         sampleCount,
         episodeReward,
@@ -1301,10 +1564,37 @@ export class FederationCoordinator {
         timestamp
       } = episode;
       
-      if (!mobType || !sampleCount || episodeReward === undefined) {
+      if (typeof serverId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(serverId) ||
+          typeof mobType !== 'string' || mobType.length > 128 ||
+          !Number.isSafeInteger(sampleCount) || sampleCount < 1 || sampleCount > 1_000_000 ||
+          typeof episodeReward !== 'number' || !Number.isFinite(episodeReward) ||
+          Math.abs(episodeReward) > 100) {
         return new Response(JSON.stringify({ error: 'Missing episode data' }), {
           status: 400,
           headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      if (submissionId !== undefined &&
+          (typeof submissionId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(submissionId))) {
+        return new Response(JSON.stringify({ error: 'Invalid submissionId' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      const replayData = { submissionId: submissionId || `episode:${timestamp}:${serverId}:${mobType}` };
+      if (this.isSubmissionReplay(replayData)) {
+        return new Response(JSON.stringify({ error: 'Replay submission rejected' }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      const episodeLimit = Number.parseInt(this.env?.FEDERATION_WRITE_LIMIT || '60', 10);
+      const episodeRate = this.consumeRateLimit(serverId, 'episodes', episodeLimit, 60 * 60 * 1000);
+      if (!episodeRate.allowed) {
+        await this.persistState();
+        return new Response(JSON.stringify({ error: 'Rate limit exceeded', retryAfterMs: episodeRate.retryAfterMs }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(episodeRate.retryAfterMs / 1000)) }
         });
       }
       
@@ -1364,6 +1654,8 @@ export class FederationCoordinator {
       
       // Save updated tactical data
       await this.state.storage.put('tacticalData', tacticalData);
+      this.recordSubmission(replayData);
+      await this.persistState();
       
       // LOG TO GITHUB - Comprehensive episode recording
       if (this.logger) {

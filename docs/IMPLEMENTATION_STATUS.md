@@ -13,7 +13,7 @@ or repository audit is complete.
 | P0-REPLAY | UNIT_TESTED | Prioritized sampling, immutable snapshots, and restore are covered by shared tests; Actions run 48156854968 passed both loader suites. Runtime/performance tests remain. |
 | P0-LIFECYCLE | IMPLEMENTED | Autosave leaves training active; server-stop handlers now reset loader instances for integrated-server restarts. Actions run 48156854968 built both loaders; restart/shutdown runtime tests remain. |
 | P0-MODEL | UNIT_TESTED | Shared Double DQN applies Adam updates with Double-DQN targets and locked inference; DJL-prefix checkpoints, replay persistence, backup recovery, and behavioral tests passed both loader suites in Actions run 48156854968. Runtime convergence remains. |
-| P0-FEDERATION | INVESTIGATING | Three mocked Worker-path tests passed in Actions run 48148261938; authentication, other routes and production configuration remain unverified. |
+| P0-FEDERATION | UNIT_TESTED | Worker tests cover upload bounds, legacy compatibility, replay rejection, API-key authentication, rate limiting, namespaced aggregation and quality-adjusted confidence. Shared Forge/Fabric clients persist server identities and send replay IDs. Production deployment and in-game runtime remain unverified. |
 | P1-PARITY-PERFORMANCE-CI | NOT_STARTED | Behavioral parity, entity performance, persistence, release and dependency hardening remain. |
 | P2-AGES | NOT_STARTED | Persistent genetic populations, evolution and federated inheritance remain unimplemented; existing genetics are not a substitute. |
 

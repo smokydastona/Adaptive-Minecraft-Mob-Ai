@@ -494,7 +494,7 @@ export default {
         const coordinatorReq = new Request('https://coordinator/coordinator/tiers/upload', {
           method: 'POST',
           body: await request.text(),
-          headers: { 'Content-Type': 'application/json' }
+          headers: request.headers
         });
 
         return await coordinator.fetch(coordinatorReq);
@@ -513,7 +513,7 @@ export default {
         const coordinatorReq = new Request('https://coordinator/coordinator/episodes/upload', {
           method: 'POST',
           body: await request.text(),
-          headers: { 'Content-Type': 'application/json' }
+          headers: request.headers
         });
 
         return await coordinator.fetch(coordinatorReq);

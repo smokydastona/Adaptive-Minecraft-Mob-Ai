@@ -36,6 +36,7 @@ GITHUB_ROUND_OVERWRITE = "true"  # When true, round logs may overwrite existing 
 
 # Secrets (set with: wrangler secret put GITHUB_TOKEN)
 # GITHUB_TOKEN = "your-github-personal-access-token"
+# FEDERATION_API_KEY = "random-long-secret"  # Protect all federation write endpoints
 # ADMIN_TOKEN = "random-long-secret"  # Protects /admin/reset-round (Authorization: Bearer <token>)
 # ANALYSIS_TOKEN = "random-long-secret"  # Optional: protects /api/analyze-tactics (Authorization: Bearer <token>)
 # 

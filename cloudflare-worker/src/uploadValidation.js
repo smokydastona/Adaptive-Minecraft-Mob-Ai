@@ -56,6 +56,17 @@ export function validateUpload(data) {
     return 'Invalid serverId or mobType';
   }
   if (data.version !== undefined && data.version !== 1) return 'Unsupported protocol version';
+  if (data.version === 1 && !boundedNumber(data.timestamp, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'Protocol v1 uploads require a valid timestamp';
+  }
+  if (data.submissionId !== undefined &&
+      (!identifier(data.submissionId, /^[A-Za-z0-9._:-]+$/))) {
+    return 'Invalid submissionId';
+  }
+  if (data.nonce !== undefined &&
+      (!identifier(data.nonce, /^[A-Za-z0-9._:-]+$/))) {
+    return 'Invalid nonce';
+  }
   if (data.bootstrap !== undefined && typeof data.bootstrap !== 'boolean') return 'Invalid bootstrap flag';
   if (data.aggregationMethod !== undefined && data.aggregationMethod !== 'FedAvgM') {
     return 'Unsupported aggregation method';
@@ -97,7 +108,7 @@ export function validateUpload(data) {
       return 'Invalid last update';
     }
   }
-  const allowed = new Set(['serverId', 'mobType', 'tactics', 'bootstrap', 'aggregationMethod', 'timestamp', 'version']);
+  const allowed = new Set(['serverId', 'mobType', 'tactics', 'bootstrap', 'aggregationMethod', 'timestamp', 'version', 'submissionId', 'nonce']);
   if (Object.keys(data).some(key => !allowed.has(key))) return 'Unknown upload field';
   return null;
 }

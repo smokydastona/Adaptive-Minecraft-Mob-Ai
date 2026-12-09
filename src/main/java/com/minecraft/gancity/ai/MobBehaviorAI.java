@@ -750,7 +750,8 @@ public class MobBehaviorAI {
         try {
             federatedLearning = new FederatedLearning(
                 modelPersistence != null ? modelPersistence.getModelPath().resolve("federated") : java.nio.file.Paths.get("federated"),
-                effectiveEndpoint
+                effectiveEndpoint,
+                cloudApiKey
             );
             
             // Link to knowledge base
