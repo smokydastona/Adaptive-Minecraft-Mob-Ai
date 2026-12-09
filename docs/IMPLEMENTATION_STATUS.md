@@ -15,7 +15,7 @@ or repository audit is complete.
 | P0-MODEL | UNIT_TESTED | Shared Double DQN applies Adam updates with Double-DQN targets and locked inference; DJL-prefix checkpoints, replay persistence, backup recovery, and behavioral tests passed both loader suites in Actions run 48156854968. Runtime convergence remains. |
 | P0-FEDERATION | UNIT_TESTED | Worker tests cover upload bounds, legacy compatibility, replay rejection, API-key authentication, rate limiting, namespaced aggregation and quality-adjusted confidence. Shared Forge/Fabric clients persist server identities and send replay IDs. Production deployment and in-game runtime remain unverified. |
 | P1-PARITY-PERFORMANCE-CI | NOT_STARTED | Behavioral parity, entity performance, persistence, release and dependency hardening remain. |
-| P2-AGES | UNIT_TESTED | Individual genomes and bounded profile pools are persisted; both loaders exchange bounded aggregate genetic summaries when federation and learning are enabled. Actions run 48378658695 passed Worker tests and genetic unit tests on both loaders. Updated Worker deployment and in-game, cross-server verification remain outstanding. |
+| P2-AGES | UNIT_TESTED | Individual genomes and bounded profile pools are persisted; both loaders exchange bounded aggregate genetic summaries when federation and learning are enabled. Actions run 48382565356 passed six genetic tests on each loader, including distinct-parent selection and new lineages. Updated Worker deployment and in-game, cross-server verification remain outstanding. |
 
 Baseline checks: `python3 -m unittest discover -s tests -p 'test_*.py'`
 (8 passed); GitHub Actions run 48139582291 built all four 1.1.230 artifacts.
@@ -25,6 +25,10 @@ available as an Actions artifact. Actions run 48156854968 passed the updated
 Forge and Fabric builds, Java tests, replay-test verification, companion builds,
 and artifact checks. In-game scenarios, benchmarks and production deployment
 have not been verified. GitHub Actions is required for loader builds.
+On 2026-12-09 a disposable local Wrangler emulator accepted two genetic
+contributions, rejected a replay, returned an anonymous median, and retained
+the aggregate across an emulator restart. This did not exercise API-key
+authentication, an actual Minecraft server, or a deployed Worker.
 
 ## Remaining plan
 
@@ -39,9 +43,10 @@ unit tests. Work applies to both loaders unless explicitly noted.
    and crossover and verify genome and pool
    persistence across unloads and restarts. Current melee fitness receives zero
    damage values, so measured combat fitness is still needed.
-3. **Adaptive ecosystems:** Implement and measure individual memory,
-   environmental adaptation, and species/group behavior within explicit
-   performance budgets; add diagnostics and parity tests.
+3. **Adaptive ecosystems:** Implement bounded individual combat memory using
+   biome, time and nearby-allies context, enabled by default with a configuration
+   switch. Measure species/group behavior within explicit performance budgets;
+   add diagnostics and parity tests.
 4. **Genetic federation:** Support at least 1,024 eligible profiles per server
    without starvation and verify cross-server inheritance in disposable staging.
    The current first-32 export and first-128 remote retention limits do not meet
