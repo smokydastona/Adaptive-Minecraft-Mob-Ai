@@ -121,8 +121,9 @@ The mod uses 6 interconnected machine learning systems:
   Learning must be enabled to record observations. Memory is individual and is
   not sent through federation. Disable the option to stop recording and using
   this memory; existing saved data is retained.
-- Context collection performs a nearby-entity query for each action selection.
-  Its cost and in-game persistence have not yet been benchmarked or verified.
+- Context collection performs a nearby-entity query for each action selection,
+  returning at most eight allies. Its cost and in-game persistence have not yet
+  been benchmarked or verified.
 
 #### **Performance Optimizer**
 - Global model shared across all mobs

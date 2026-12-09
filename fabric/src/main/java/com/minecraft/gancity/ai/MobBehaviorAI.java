@@ -1533,9 +1533,12 @@ public class MobBehaviorAI {
             state.biome = mobEntity.level().getBiome(mobEntity.blockPosition()).unwrapKey()
                     .map(key -> key.location().toString()).orElse("unknown");
             state.isNight = !mobEntity.level().isDay();
-            state.nearbyAlliesCount = Math.min(8, mobEntity.level().getEntitiesOfClass(
-                    net.minecraft.world.entity.Mob.class, mobEntity.getBoundingBox().inflate(8.0),
-                    ally -> ally != mobEntity && ally.isAlive() && ally.getType() == mobEntity.getType()).size());
+            List<net.minecraft.world.entity.Mob> allies = new ArrayList<>();
+            mobEntity.level().getEntities(
+                    net.minecraft.world.level.entity.EntityTypeTest.forClass(net.minecraft.world.entity.Mob.class),
+                    mobEntity.getBoundingBox().inflate(8.0),
+                    ally -> ally != mobEntity && ally.isAlive() && ally.getType() == mobEntity.getType(), allies, 8);
+            state.nearbyAlliesCount = allies.size();
         }
 
         // Get mob's tactic tier for difficulty adjustment
