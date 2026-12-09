@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require the shared replay regression tests to run for both loaders."""
+"""Require shared replay and genetic regression tests to run for both loaders."""
 
 import sys
 import xml.etree.ElementTree as ET
@@ -11,24 +11,38 @@ EXPECTED = {
     "sampledExperiencesSurviveEvictionAndArrayMutation",
     "concurrentInsertionAndSamplingRemainBounded",
 }
+EXPECTED_GENETIC = {
+    "genomeSerializationPreservesIdentityTraitsAndLineage",
+    "persistedSpeciesPoolRemainsBoundedAndContinuesItsLineage",
+    "generationAdvancesAfterCombatThresholdAndInvalidStoredGenomeIsRejected",
+    "breedingUsesDistinctParentsAndIntroducesNewLineages",
+    "federatedSummaryIsAnonymousValidatedAndInfluencesOffspring",
+    "rejectsInvalidProfileBeyondRetentionLimit",
+}
+EXPECTED_BY_CLASS = {
+    "com.minecraft.gancity.core.ReplayMemoryTest": EXPECTED,
+    "com.minecraft.gancity.ml.GeneticBehaviorEvolutionTest": EXPECTED_GENETIC,
+}
 
 
 def verify(directory):
     results = list(Path(directory).glob("TEST-*.xml"))
-    seen = set()
+    seen = {classname: set() for classname in EXPECTED_BY_CLASS}
     for path in results:
         suite = ET.parse(path).getroot()
         for case in suite.findall("testcase"):
-            if case.get("classname") != "com.minecraft.gancity.core.ReplayMemoryTest":
+            classname = case.get("classname")
+            if classname not in EXPECTED_BY_CLASS:
                 continue
             name = case.get("name", "").split("(", 1)[0]
             if case.find("failure") is not None or case.find("error") is not None or case.find("skipped") is not None:
-                raise ValueError(f"{directory}: replay test {name} did not pass")
-            seen.add(name)
-    missing = EXPECTED - seen
-    if missing:
-        raise ValueError(f"{directory}: missing replay tests: {sorted(missing)}")
-    print(f"{directory}: {len(EXPECTED)} replay tests passed")
+                raise ValueError(f"{directory}: {classname}.{name} did not pass")
+            seen[classname].add(name)
+    for classname, expected in EXPECTED_BY_CLASS.items():
+        missing = expected - seen[classname]
+        if missing:
+            raise ValueError(f"{directory}: missing {classname} tests: {sorted(missing)}")
+        print(f"{directory}: {len(expected)} {classname} tests passed")
 
 
 if __name__ == "__main__":

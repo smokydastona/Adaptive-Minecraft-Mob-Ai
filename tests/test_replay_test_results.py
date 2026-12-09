@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.check_replay_test_results import EXPECTED, verify
+from tools.check_replay_test_results import EXPECTED, EXPECTED_GENETIC, verify
 
 
 class ReplayReportTests(unittest.TestCase):
@@ -13,9 +13,16 @@ class ReplayReportTests(unittest.TestCase):
                 f'<testcase classname="com.minecraft.gancity.core.ReplayMemoryTest" name="{name}()"/>'
                 for name in EXPECTED
             )
-            path.write_text(f"<testsuite>{cases}</testsuite>")
+            genetic = "".join(
+                f'<testcase classname="com.minecraft.gancity.ml.GeneticBehaviorEvolutionTest" name="{name}()"/>'
+                for name in EXPECTED_GENETIC
+            )
+            path.write_text(f"<testsuite>{cases}{genetic}</testsuite>")
             verify(directory)
-            path.write_text(f'<testsuite>{cases}<testcase classname="com.minecraft.gancity.core.ReplayMemoryTest" name="failed"><skipped/></testcase></testsuite>')
+            path.write_text(f"<testsuite>{cases}</testsuite>")
+            with self.assertRaises(ValueError):
+                verify(directory)
+            path.write_text(f'<testsuite>{cases}{genetic}<testcase classname="com.minecraft.gancity.ml.GeneticBehaviorEvolutionTest" name="failed"><skipped/></testcase></testsuite>')
             with self.assertRaises(ValueError):
                 verify(directory)
             path.unlink()

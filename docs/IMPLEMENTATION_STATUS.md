@@ -29,6 +29,8 @@ On 2026-12-09 a disposable local Wrangler emulator accepted two genetic
 contributions, rejected a replay, returned an anonymous median, and retained
 the aggregate across an emulator restart. This did not exercise API-key
 authentication, an actual Minecraft server, or a deployed Worker.
+The build workflows also require the named replay and genetic regression tests
+to appear as passing results for each loader.
 
 ## Remaining plan
 
