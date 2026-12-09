@@ -87,6 +87,8 @@ public class GANCityMod {
     private static volatile boolean enableCrossMobLearning = true;
     private static volatile float crossMobRewardMultiplier = 3.0f;
     private static volatile boolean enableContextualDifficulty = true;
+    private static volatile float geneticMutationRate = 0.15f;
+    private static volatile float geneticCrossoverRate = 1.0f;
 
     private static volatile boolean enableFederatedLearning = true;
     private static volatile String cloudApiEndpoint = DEFAULT_CLOUDFLARE_ENDPOINT;
@@ -234,6 +236,8 @@ public class GANCityMod {
         enableCrossMobLearning = COMMON.enableCrossMobLearning.get();
         crossMobRewardMultiplier = COMMON.crossMobRewardMultiplier.get().floatValue();
         enableContextualDifficulty = COMMON.enableContextualDifficulty.get();
+        geneticMutationRate = COMMON.geneticMutationRate.get().floatValue();
+        geneticCrossoverRate = COMMON.geneticCrossoverRate.get().floatValue();
 
         enableFederatedLearning = COMMON.enableFederatedLearning.get();
         cloudApiEndpoint = COMMON.cloudApiEndpoint.get();
@@ -281,6 +285,16 @@ public class GANCityMod {
             }
         }
         return java.util.Collections.unmodifiableSet(out);
+    }
+
+    public static float getGeneticMutationRate() {
+        loadConfigIfNeeded();
+        return geneticMutationRate;
+    }
+
+    public static float getGeneticCrossoverRate() {
+        loadConfigIfNeeded();
+        return geneticCrossoverRate;
     }
 
     public static boolean isInfectionHiveMindEnabled() {
@@ -1042,6 +1056,8 @@ public class GANCityMod {
         final ForgeConfigSpec.BooleanValue enableCrossMobLearning;
         final ForgeConfigSpec.DoubleValue crossMobRewardMultiplier;
         final ForgeConfigSpec.BooleanValue enableContextualDifficulty;
+        final ForgeConfigSpec.DoubleValue geneticMutationRate;
+        final ForgeConfigSpec.DoubleValue geneticCrossoverRate;
 
         final ForgeConfigSpec.BooleanValue enableFederatedLearning;
         final ForgeConfigSpec.ConfigValue<String> cloudApiEndpoint;
@@ -1088,6 +1104,10 @@ public class GANCityMod {
                 .defineInRange("crossMobRewardMultiplier", 3.0, 1.0, 10.0);
             enableContextualDifficulty = builder.comment("Enable contextual difficulty")
                 .define("enableContextualDifficulty", true);
+            geneticMutationRate = builder.comment("Per-gene mutation probability")
+                .defineInRange("geneticMutationRate", 0.15, 0.0, 1.0);
+            geneticCrossoverRate = builder.comment("Probability that offspring inherit genes from two parents")
+                .defineInRange("geneticCrossoverRate", 1.0, 0.0, 1.0);
             builder.pop();
 
             builder.push("federated_learning");

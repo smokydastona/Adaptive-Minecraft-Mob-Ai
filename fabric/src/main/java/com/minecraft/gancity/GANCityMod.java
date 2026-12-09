@@ -65,6 +65,8 @@ public class GANCityMod {
     private static volatile boolean enableCrossMobLearning = true;
     private static volatile float crossMobRewardMultiplier = 3.0f;
     private static volatile boolean enableContextualDifficulty = true;
+    private static volatile float geneticMutationRate = 0.15f;
+    private static volatile float geneticCrossoverRate = 1.0f;
 
     private static volatile boolean enableFederatedLearning = true;
     private static volatile String cloudApiEndpoint = DEFAULT_CLOUDFLARE_ENDPOINT;
@@ -424,6 +426,8 @@ public class GANCityMod {
                 enableCrossMobLearning = parseBoolean(kv, "enableCrossMobLearning", true);
                 crossMobRewardMultiplier = parseFloat(kv, "crossMobRewardMultiplier", 3.0f);
                 enableContextualDifficulty = parseBoolean(kv, "enableContextualDifficulty", true);
+                geneticMutationRate = parseGeneticRate(kv, "geneticMutationRate", 0.15f);
+                geneticCrossoverRate = parseGeneticRate(kv, "geneticCrossoverRate", 1.0f);
 
                 enableFederatedLearning = parseBoolean(kv, "enableFederatedLearning", true);
                 cloudApiEndpoint = parseString(kv, "cloudApiEndpoint", DEFAULT_CLOUDFLARE_ENDPOINT);
@@ -485,6 +489,16 @@ public class GANCityMod {
             }
         }
         return java.util.Collections.unmodifiableSet(out);
+    }
+
+    public static float getGeneticMutationRate() {
+        loadConfigIfNeeded();
+        return geneticMutationRate;
+    }
+
+    public static float getGeneticCrossoverRate() {
+        loadConfigIfNeeded();
+        return geneticCrossoverRate;
     }
 
     public static boolean isInfectionHiveMindEnabled() {
@@ -914,6 +928,16 @@ public class GANCityMod {
         if (value.equalsIgnoreCase("true")) return true;
         if (value.equalsIgnoreCase("false")) return false;
         return defaultValue;
+    }
+
+    private static float parseGeneticRate(java.util.Map<String, String> kv, String key, float defaultValue) {
+        if (!kv.containsKey(key)) return defaultValue;
+        float value = parseFloat(kv, key, Float.NaN);
+        if (!Float.isFinite(value) || value < 0.0f || value > 1.0f) {
+            LOGGER.warn("Invalid {} in config; using {}", key, defaultValue);
+            return defaultValue;
+        }
+        return value;
     }
 
     private static float parseFloat(java.util.Map<String, String> kv, String key, float defaultValue) {

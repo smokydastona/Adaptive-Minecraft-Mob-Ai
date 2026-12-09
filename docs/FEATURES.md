@@ -96,6 +96,10 @@ The mod uses 6 interconnected machine learning systems:
   and introduces two unrelated genomes to maintain diversity. New genomes
   retain parent IDs; this is pool-based inheritance, not Minecraft entity
   breeding.
+- The `[advanced]` settings `geneticMutationRate` (default `0.15` per gene) and
+  `geneticCrossoverRate` (default `1.0` per offspring) accept values from `0.0`
+  to `1.0`. Disabling crossover produces single-parent offspring; mutation and
+  the two new lineages per generation still apply independently.
 - Genome weights can bias available actions in ML and rule-based paths. The
   three genetic traits are inputs to the ML model; they are not guaranteed to
   produce a specific tactic. Disabling learning prevents combat fitness updates.

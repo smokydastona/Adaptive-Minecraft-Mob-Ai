@@ -45,10 +45,10 @@ public class MobBehaviorAI {
         if (mobEntity != null && mobEntity.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
             GeneticBehaviorEvolution.SavedPopulation saved = GeneticBehaviorEvolution.SavedPopulation.get(serverLevel);
             geneticEvolution = saved.evolution();
-            return geneticEvolution;
+        } else if (geneticEvolution == null) {
+            geneticEvolution = new GeneticBehaviorEvolution();
         }
-
-        if (geneticEvolution == null) geneticEvolution = new GeneticBehaviorEvolution();
+        geneticEvolution.setEvolutionRates(GANCityMod.getGeneticMutationRate(), GANCityMod.getGeneticCrossoverRate());
         return geneticEvolution;
     }
 

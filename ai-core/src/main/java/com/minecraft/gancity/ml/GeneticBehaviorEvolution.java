@@ -22,7 +22,7 @@ public final class GeneticBehaviorEvolution {
     private static final int ELITE_SIZE = 4;
     private static final int IMMIGRANTS_PER_GENERATION = 2;
     private static final int COMBATS_PER_GENERATION = 50;
-    private static final float MUTATION_RATE = 0.15f;
+    private static final float DEFAULT_MUTATION_RATE = 0.15f;
     private static final String[] ACTIONS = {
             "straight_charge", "circle_strafe", "kite_backward", "retreat", "ambush",
             "group_rush", "find_cover", "strafe_shoot", "leap_attack", "fake_retreat"
@@ -31,6 +31,8 @@ public final class GeneticBehaviorEvolution {
     private final Map<String, SpeciesPopulation> populations = new HashMap<>();
     private final Map<String, float[]> federatedGenes = new HashMap<>();
     private final Random random;
+    private float mutationRate = DEFAULT_MUTATION_RATE;
+    private float crossoverRate = 1.0f;
 
     public GeneticBehaviorEvolution() {
         this(new Random());
@@ -38,6 +40,15 @@ public final class GeneticBehaviorEvolution {
 
     GeneticBehaviorEvolution(Random random) {
         this.random = java.util.Objects.requireNonNull(random);
+    }
+
+    public synchronized void setEvolutionRates(float mutationRate, float crossoverRate) {
+        if (!Float.isFinite(mutationRate) || mutationRate < 0.0f || mutationRate > 1.0f
+                || !Float.isFinite(crossoverRate) || crossoverRate < 0.0f || crossoverRate > 1.0f) {
+            throw new IllegalArgumentException("Genetic rates must be between 0 and 1");
+        }
+        this.mutationRate = mutationRate;
+        this.crossoverRate = crossoverRate;
     }
 
     public synchronized BehaviorGenome selectGenome() {
@@ -258,29 +269,31 @@ public final class GeneticBehaviorEvolution {
 
     private BehaviorGenome crossover(
             BehaviorGenome first, BehaviorGenome second, SpeciesPopulation population) {
+        boolean combine = crossoverRate >= 1.0f
+                || (crossoverRate > 0.0f && random.nextFloat() < crossoverRate);
         BehaviorGenome child = new BehaviorGenome(
-                first.species, population.generation, first.id, second.id, random);
+                first.species, population.generation, first.id, combine ? second.id : null, random);
         for (String action : ACTIONS) {
-            child.actionWeights.put(action, random.nextBoolean()
+            child.actionWeights.put(action, !combine || random.nextBoolean()
                     ? first.actionWeights.getOrDefault(action, 1.0f)
                     : second.actionWeights.getOrDefault(action, 1.0f));
         }
-        child.aggression = random.nextBoolean() ? first.aggression : second.aggression;
-        child.caution = random.nextBoolean() ? first.caution : second.caution;
-        child.teamwork = random.nextBoolean() ? first.teamwork : second.teamwork;
+        child.aggression = !combine || random.nextBoolean() ? first.aggression : second.aggression;
+        child.caution = !combine || random.nextBoolean() ? first.caution : second.caution;
+        child.teamwork = !combine || random.nextBoolean() ? first.teamwork : second.teamwork;
         return child;
     }
 
     private void mutate(BehaviorGenome genome) {
         for (String action : ACTIONS) {
-            if (random.nextFloat() < MUTATION_RATE) {
+            if (random.nextFloat() < mutationRate) {
                 float current = genome.actionWeights.getOrDefault(action, 1.0f);
                 genome.actionWeights.put(action, clamp(current + random.nextFloat() * 0.4f - 0.2f));
             }
         }
-        if (random.nextFloat() < MUTATION_RATE) genome.aggression = clamp(genome.aggression + mutationDelta());
-        if (random.nextFloat() < MUTATION_RATE) genome.caution = clamp(genome.caution + mutationDelta());
-        if (random.nextFloat() < MUTATION_RATE) genome.teamwork = clamp(genome.teamwork + mutationDelta());
+        if (random.nextFloat() < mutationRate) genome.aggression = clamp(genome.aggression + mutationDelta());
+        if (random.nextFloat() < mutationRate) genome.caution = clamp(genome.caution + mutationDelta());
+        if (random.nextFloat() < mutationRate) genome.teamwork = clamp(genome.teamwork + mutationDelta());
     }
 
     private float mutationDelta() {

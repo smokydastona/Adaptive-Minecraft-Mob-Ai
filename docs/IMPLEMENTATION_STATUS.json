@@ -62,7 +62,7 @@
       "description": "Persistent and federated genetic evolution",
       "status": "UNIT_TESTED",
       "files": ["ai-core/src/main/java/com/minecraft/gancity/ml/GeneticBehaviorEvolution.java", "ai-core/src/test/java/com/minecraft/gancity/ml/GeneticBehaviorEvolutionTest.java", "src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java"],
-      "evidence": "Actions run 48382565356 passed six genetic tests on each loader, including distinct-parent selection and new lineages. A local Wrangler emulator aggregated two contributions and retained the result across restart; it did not test a deployed Worker or Minecraft. Configurable mutation/crossover, measured fitness, and cross-server runtime behavior remain outstanding. Sorted exports and remote retention can starve profiles beyond their limits.",
+      "evidence": "Actions run 48382565356 passed six genetic tests on each loader, including distinct-parent selection and new lineages. Mutation and crossover rates are configurable on both loaders. A local Wrangler emulator aggregated two contributions and retained the result across restart; it did not test a deployed Worker or Minecraft. Measured fitness and cross-server runtime behavior remain outstanding. Sorted exports and remote retention can starve profiles beyond their limits.",
       "forge": "UNIT_TESTED", "fabric": "UNIT_TESTED", "runtime": "NOT_STARTED"
     }
   ]

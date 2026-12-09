@@ -16,6 +16,7 @@ EXPECTED_GENETIC = {
     "persistedSpeciesPoolRemainsBoundedAndContinuesItsLineage",
     "generationAdvancesAfterCombatThresholdAndInvalidStoredGenomeIsRejected",
     "breedingUsesDistinctParentsAndIntroducesNewLineages",
+    "configuredRatesControlBreedingAndRejectInvalidValues",
     "federatedSummaryIsAnonymousValidatedAndInfluencesOffspring",
     "rejectsInvalidProfileBeyondRetentionLimit",
 }

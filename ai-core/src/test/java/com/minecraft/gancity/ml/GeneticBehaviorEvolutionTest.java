@@ -88,6 +88,27 @@ class GeneticBehaviorEvolutionTest {
     }
 
     @Test
+    void configuredRatesControlBreedingAndRejectInvalidValues() {
+        GeneticBehaviorEvolution evolution = new GeneticBehaviorEvolution(new Random(5));
+        evolution.setEvolutionRates(0.0f, 0.0f);
+        GeneticBehaviorEvolution.BehaviorGenome parent = evolution.createGenome("zombie");
+        GeneticBehaviorEvolution.BehaviorGenome child = evolution.createGenome("zombie");
+        assertEquals(parent.id, child.parentA);
+        assertNull(child.parentB);
+        assertEquals(parent.aggression, child.aggression);
+        assertEquals(parent.caution, child.caution);
+        assertEquals(parent.teamwork, child.teamwork);
+        assertEquals(parent.actionWeights, child.actionWeights);
+
+        evolution.setEvolutionRates(1.0f, 1.0f);
+        GeneticBehaviorEvolution.BehaviorGenome mutated = evolution.createGenome("zombie");
+        assertNotNull(mutated.parentB);
+        assertNotEquals(child.actionWeights, mutated.actionWeights);
+        assertThrows(IllegalArgumentException.class, () -> evolution.setEvolutionRates(Float.NaN, 1.0f));
+        assertThrows(IllegalArgumentException.class, () -> evolution.setEvolutionRates(0.0f, 1.01f));
+    }
+
+    @Test
     void federatedSummaryIsAnonymousValidatedAndInfluencesOffspring() {
         GeneticBehaviorEvolution source = new GeneticBehaviorEvolution(new Random(5));
         GeneticBehaviorEvolution.BehaviorGenome sourceGenome = source.createGenome("zombie");

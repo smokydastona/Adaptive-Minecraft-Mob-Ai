@@ -44,8 +44,8 @@ unit tests. Work applies to both loaders unless explicitly noted.
    integrated-server restart/shutdown; complete the repository and feature audit.
    Deploy and verify federation protections against the production configuration.
 2. **Genetic architecture:** Distinct-parent selection and two new lineages per
-   generation help maintain diversity. Add bounded configuration for mutation
-   and crossover and verify genome and pool
+   generation help maintain diversity. Bounded mutation and crossover rates are
+   configurable on both loaders. Verify genome and pool
    persistence across unloads and restarts. Current melee fitness receives zero
    damage values, so measured combat fitness is still needed.
 3. **Adaptive ecosystems:** Implement bounded individual combat memory using
