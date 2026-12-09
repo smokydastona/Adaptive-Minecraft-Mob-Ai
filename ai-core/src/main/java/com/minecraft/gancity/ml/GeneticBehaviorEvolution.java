@@ -20,6 +20,7 @@ import java.util.UUID;
 public final class GeneticBehaviorEvolution {
     private static final int POPULATION_SIZE = 20;
     private static final int ELITE_SIZE = 4;
+    private static final int IMMIGRANTS_PER_GENERATION = 2;
     private static final int COMBATS_PER_GENERATION = 50;
     private static final float MUTATION_RATE = 0.15f;
     private static final String[] ACTIONS = {
@@ -52,8 +53,8 @@ public final class GeneticBehaviorEvolution {
             return founder;
         }
 
-        BehaviorGenome firstParent = selectParent(population);
-        BehaviorGenome secondParent = selectParent(population);
+        BehaviorGenome firstParent = selectParent(population, null);
+        BehaviorGenome secondParent = selectParent(population, firstParent);
         BehaviorGenome offspring = crossover(firstParent, secondParent, population);
         mutate(offspring);
         applyFederatedInfluence(offspring);
@@ -238,13 +239,21 @@ public final class GeneticBehaviorEvolution {
         return species.toLowerCase(java.util.Locale.ROOT);
     }
 
-    private BehaviorGenome selectParent(SpeciesPopulation population) {
-        BehaviorGenome best = population.genomes.get(random.nextInt(population.genomes.size()));
+    private BehaviorGenome selectParent(SpeciesPopulation population, BehaviorGenome excluded) {
+        int excludedIndex = population.genomes.size() > 1 ? population.genomes.indexOf(excluded) : -1;
+        int candidates = population.genomes.size() - (excludedIndex >= 0 ? 1 : 0);
+        BehaviorGenome best = randomParent(population, excludedIndex, candidates);
         for (int i = 0; i < 2; i++) {
-            BehaviorGenome candidate = population.genomes.get(random.nextInt(population.genomes.size()));
+            BehaviorGenome candidate = randomParent(population, excludedIndex, candidates);
             if (candidate.averageFitness() > best.averageFitness()) best = candidate;
         }
         return best;
+    }
+
+    private BehaviorGenome randomParent(SpeciesPopulation population, int excludedIndex, int candidates) {
+        int index = random.nextInt(candidates);
+        if (excludedIndex >= 0 && index >= excludedIndex) index++;
+        return population.genomes.get(index);
     }
 
     private BehaviorGenome crossover(
@@ -319,13 +328,19 @@ public final class GeneticBehaviorEvolution {
             nextGeneration.add(parents.get(i).asElite(population.generation + 1));
         }
         population.generation++;
-        while (nextGeneration.size() < POPULATION_SIZE) {
-            BehaviorGenome first = selectParent(population);
-            BehaviorGenome second = selectParent(population);
+        while (nextGeneration.size() < POPULATION_SIZE - IMMIGRANTS_PER_GENERATION) {
+            BehaviorGenome first = selectParent(population, null);
+            BehaviorGenome second = selectParent(population, first);
             BehaviorGenome child = crossover(first, second, population);
             child.generation = population.generation;
             mutate(child);
             nextGeneration.add(child);
+        }
+        while (nextGeneration.size() < POPULATION_SIZE) {
+            BehaviorGenome immigrant = new BehaviorGenome(
+                    parents.get(0).species, population.generation, null, null, random);
+            applyFederatedInfluence(immigrant);
+            nextGeneration.add(immigrant);
         }
         population.genomes.clear();
         population.genomes.addAll(nextGeneration);

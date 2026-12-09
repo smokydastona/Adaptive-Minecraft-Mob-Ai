@@ -92,8 +92,10 @@ The mod uses 6 interconnected machine learning systems:
   Pools are keyed by normalized tactic profile, so different entity types mapped
   to the same profile share a pool.
 - Each pool holds up to 20 genomes. After 50 recorded combats it retains up to
-  four elites and breeds mutated offspring. New genomes retain parent IDs; this
-  is pool-based inheritance, not Minecraft entity breeding.
+  four elites, breeds mutated offspring using distinct parents when possible,
+  and introduces two unrelated genomes to maintain diversity. New genomes
+  retain parent IDs; this is pool-based inheritance, not Minecraft entity
+  breeding.
 - Genome weights can bias available actions in ML and rule-based paths. The
   three genetic traits are inputs to the ML model; they are not guaranteed to
   produce a specific tactic. Disabling learning prevents combat fitness updates.

@@ -34,17 +34,19 @@ unit tests. Work applies to both loaders unless explicitly noted.
 1. **AI foundation:** Verify real-world convergence, checkpoint recovery and
    integrated-server restart/shutdown; complete the repository and feature audit.
    Deploy and verify federation protections against the production configuration.
-2. **Genetic architecture:** Add bounded configuration for mutation and
-   crossover, diversity controls, and behavioral tests. Verify genome and pool
+2. **Genetic architecture:** Distinct-parent selection and two new lineages per
+   generation help maintain diversity. Add bounded configuration for mutation
+   and crossover and verify genome and pool
    persistence across unloads and restarts. Current melee fitness receives zero
    damage values, so measured combat fitness is still needed.
 3. **Adaptive ecosystems:** Implement and measure individual memory,
    environmental adaptation, and species/group behavior within explicit
    performance budgets; add diagnostics and parity tests.
-4. **Genetic federation:** Verify deployed cross-server inheritance and
-   compatibility. Address starvation beyond the first 32 sorted export profiles
-   and the first 128 retained remote profiles. Shared API keys and self-declared
-   server identities do not prevent Sybil attacks.
+4. **Genetic federation:** Support at least 1,024 eligible profiles per server
+   without starvation and verify cross-server inheritance in disposable staging.
+   The current first-32 export and first-128 remote retention limits do not meet
+   that target. Shared API keys and self-declared server identities do not
+   prevent Sybil attacks.
 5. **Observability and hardening:** Measure performance budgets, verify
    lifecycle cleanup and runtime parity, improve administration diagnostics,
    and complete dependency, CI and release hardening.

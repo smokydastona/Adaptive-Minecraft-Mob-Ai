@@ -2,9 +2,12 @@ package com.minecraft.gancity.ml;
 
 import com.google.gson.JsonObject;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -53,6 +56,35 @@ class GeneticBehaviorEvolutionTest {
         assertEquals(1, evolution.getGenerationNumber("minecraft:spider"));
         assertEquals(20, evolution.getPopulationSize("minecraft:spider"));
         assertNull(GeneticBehaviorEvolution.BehaviorGenome.fromTag(new CompoundTag()));
+    }
+
+    @Test
+    void breedingUsesDistinctParentsAndIntroducesNewLineages() {
+        GeneticBehaviorEvolution evolution = new GeneticBehaviorEvolution(new Random(5));
+        GeneticBehaviorEvolution.BehaviorGenome first = evolution.createGenome("minecraft:spider");
+        GeneticBehaviorEvolution.BehaviorGenome second = evolution.createGenome("minecraft:spider");
+        assertEquals(first.id, second.parentA);
+        assertEquals(first.id, second.parentB);
+        GeneticBehaviorEvolution.BehaviorGenome child = evolution.createGenome("minecraft:spider");
+        assertNotEquals(child.parentA, child.parentB);
+
+        for (int i = 0; i < 50; i++) evolution.recordCombat(first, true, 0, 0);
+
+        ListTag species = evolution.save().getList("Species", Tag.TAG_COMPOUND);
+        ListTag genomes = species.getCompound(0).getList("Genomes", Tag.TAG_COMPOUND);
+        Set<String> existing = Set.of(first.id, second.id, child.id);
+        int immigrants = 0;
+        for (int i = 0; i < genomes.size(); i++) {
+            GeneticBehaviorEvolution.BehaviorGenome genome =
+                    GeneticBehaviorEvolution.BehaviorGenome.fromTag(genomes.getCompound(i));
+            if (existing.contains(genome.id)) continue;
+            if (genome.parentA == null && genome.parentB == null) {
+                immigrants++;
+            } else if (genome.parentA != null && genome.parentB != null) {
+                assertNotEquals(genome.parentA, genome.parentB);
+            }
+        }
+        assertEquals(2, immigrants);
     }
 
     @Test
