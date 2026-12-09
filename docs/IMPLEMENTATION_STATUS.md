@@ -51,6 +51,5 @@ unit tests. Work applies to both loaders unless explicitly noted.
 
 The optional companion protocol, Forge/Fabric clients, documentation, and
 four-artifact build integration have been implemented and built in Actions;
-in-game interoperability remains unverified. Archiving the retired standalone
-Fabric repository is blocked by installation permissions and requires a
-repository administrator.
+in-game interoperability remains unverified. The retired standalone Fabric
+repository has been archived.
