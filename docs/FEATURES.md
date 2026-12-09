@@ -87,9 +87,20 @@ The mod uses 6 interconnected machine learning systems:
 - Adapts to player skill over time
 
 #### **Genetic Evolution**
-- Successful tactics spread through the population
-- Unsuccessful tactics die out
-- Natural selection for mob behavior
+- Forge and Fabric save each participating mob's genome in entity data, and save
+  bounded breeding pools in the world's overworld data as `adaptivemobai_genetics`.
+  Pools are keyed by normalized tactic profile, so different entity types mapped
+  to the same profile share a pool.
+- Each pool holds up to 20 genomes. After 50 recorded combats it retains up to
+  four elites and breeds mutated offspring. New genomes retain parent IDs; this
+  is pool-based inheritance, not Minecraft entity breeding.
+- Genome weights can bias available actions in ML and rule-based paths. The
+  three genetic traits are inputs to the ML model; they are not guaranteed to
+  produce a specific tactic. Disabling learning prevents combat fitness updates.
+- The current melee goal paths pass zero damage values to the fitness calculation,
+  so their genetic fitness signal comes from target deaths. The implementation
+  has shared unit tests on both loaders, but in-game persistence and evolutionary
+  outcomes have not been verified. Federated genetic inheritance is not implemented.
 
 #### **Performance Optimizer**
 - Global model shared across all mobs

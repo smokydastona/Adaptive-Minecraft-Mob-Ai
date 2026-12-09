@@ -6,7 +6,7 @@
       "id": "P0-AUDIT",
       "priority": "P0",
       "description": "Repository audit and feature inventory",
-      "status": "UNIT_TESTED",
+      "status": "INVESTIGATING",
       "files": ["docs/audit/INITIAL_AUDIT.md", "docs/audit/FEATURE_VERIFICATION_MATRIX.md"],
       "evidence": "Preliminary inventory only; all tracked files and features have not been independently reviewed.",
       "forge": "NOT_STARTED", "fabric": "NOT_STARTED", "runtime": "NOT_STARTED"
@@ -62,7 +62,7 @@
       "description": "Persistent genetic evolution",
       "status": "UNIT_TESTED",
       "files": ["ai-core/src/main/java/com/minecraft/gancity/ml/GeneticBehaviorEvolution.java", "ai-core/src/test/java/com/minecraft/gancity/ml/GeneticBehaviorEvolutionTest.java", "src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java", "fabric/src/main/java/com/minecraft/gancity/ai/MobBehaviorAI.java"],
-      "evidence": "Entity-NBT genomes with stable IDs, parent lineage, traits, action weights and fitness; bounded per-species pools, crossover/mutation and generation state are stored in world SavedData. Both loaders passed builds and all 3 genetic unit tests in Actions run 48361380782. In-game runtime and federated inheritance are not verified.",
+      "evidence": "Entity-NBT genomes with stable IDs, parent lineage, traits, action weights and fitness; bounded pools keyed by normalized tactic profile, crossover/mutation and generation state are stored in world SavedData. Both loaders passed builds and all 3 genetic unit tests in Actions run 48361380782. In-game runtime is not verified; federated genetic inheritance is not implemented.",
       "forge": "UNIT_TESTED", "fabric": "UNIT_TESTED", "runtime": "NOT_STARTED"
     }
   ]

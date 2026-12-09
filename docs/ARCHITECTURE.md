@@ -64,8 +64,8 @@
                                │
                    ┌───────────▼───────────┐
                    │  Combine Features:    │
-                   │  State(10) + Visual(7)│
-                   │  + Genome(3) = 20D    │
+                   │  State(10) + Visual(9)│
+                   │  + Genome(3) = 22D    │
                    └───────────┬───────────┘
                                │
                 ┌──────────────▼──────────────┐
@@ -101,8 +101,8 @@
                                │
                     ┌──────────▼──────────┐
                     │  Combat Continues   │
-                    │  Track damage dealt │
-                    │  and taken          │
+                    │  Track combat state │
+                    │  and action choices │
                     └──────────┬──────────┘
                                │
                     ┌──────────▼──────────┐
@@ -154,6 +154,7 @@
           ┌────────────▼────────────┐
           │  Genetic Evolution      │
           │  - Update genome fitness│
+          │  - Per tactic profile   │
           │  - If 50 combats done:  │
           │    * Sort by fitness    │
           │    * Keep elite (4)     │
@@ -262,52 +263,14 @@ src/main/java/com/minecraft/gancity/
 
 ## Memory Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    HEAP MEMORY (~15MB total)                    │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│  Double DQN (~10MB)                                            │
-│  ┌─────────────────────────────────────────────────┐          │
-│  │ Policy Network:                                 │          │
-│  │   Input Layer (20) → Hidden (128) → Output (10)│          │
-│  │   Weights: ~5MB                                 │          │
-│  └─────────────────────────────────────────────────┘          │
-│  ┌─────────────────────────────────────────────────┐          │
-│  │ Target Network:                                 │          │
-│  │   Input Layer (20) → Hidden (128) → Output (10)│          │
-│  │   Weights: ~5MB                                 │          │
-│  └─────────────────────────────────────────────────┘          │
-│                                                                 │
-│  Prioritized Replay Buffer (~800KB)                            │
-│  ┌─────────────────────────────────────────────────┐          │
-│  │ 10,000 transitions × 80 bytes each              │          │
-│  │ - state[20]: 80 bytes                           │          │
-│  │ - action: 4 bytes                               │          │
-│  │ - reward: 4 bytes                               │          │
-│  │ - nextState[20]: 80 bytes                       │          │
-│  │ - done: 1 byte                                  │          │
-│  │ - priority: 4 bytes                             │          │
-│  └─────────────────────────────────────────────────┘          │
-│                                                                 │
-│  Genetic Population (~50KB)                                    │
-│  ┌─────────────────────────────────────────────────┐          │
-│  │ 20 genomes × 2.5KB each                         │          │
-│  │ - actionWeights: 10 × 4 bytes = 40 bytes        │          │
-│  │ - traits: 3 × 4 bytes = 12 bytes                │          │
-│  │ - fitness tracking: ~2KB                        │          │
-│  └─────────────────────────────────────────────────┘          │
-│                                                                 │
-│  Other Systems (~100KB)                                        │
-│  ┌─────────────────────────────────────────────────┐          │
-│  │ - Multi-Agent teams: ~5KB per active team       │          │
-│  │ - Curriculum counters: ~1KB                     │          │
-│  │ - Visual perception profiles: ~100 bytes/player │          │
-│  │ - Cache maps (states, actions): ~50KB           │          │
-│  └─────────────────────────────────────────────────┘          │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
-```
+- The policy and target networks each use 22 inputs, two 64-unit hidden layers,
+  and 10 outputs.
+- Prioritized replay stores bounded transitions with state, next state, action,
+  reward, terminal status and priority.
+- Genetic pools hold up to 20 genomes per normalized tactic profile, including
+  action weights, traits, fitness, identity and parent IDs. Individual genomes
+  are also stored on entities.
+- Actual memory and performance costs have not been benchmarked.
 
 ---
 
@@ -399,7 +362,7 @@ MobBehaviorAI (Coordinator)
       │    │
       │    └──► VisualPerception.getRecommendedActions(visual) → actions[]
       │
-      ├──► GeneticEvolution.selectGenome() → BehaviorGenome
+      ├──► GeneticEvolution.restoreGenome() → BehaviorGenome
       │    │
       │    └──► GeneticEvolution.recordCombat(genome, outcome)
       │

@@ -5,6 +5,7 @@ All notable changes to Adaptive Mob AI will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Persistent mob genomes and bounded, world-saved breeding pools shared by Forge and Fabric. Genome weights influence tactical choices; lineage and genetic fitness survive saves. In-game verification and federated genetic inheritance remain outstanding.
 - Per-mob AI overrides: new config UI page to force specific entities (vanilla or modded) to keep default/vanilla AI (skips goal injection)
   - Persisted in `config/adaptivemobai-per-mob-ai.json`
 - Locale maintenance workflow for every Minecraft-supported lang file
@@ -12,6 +13,7 @@ All notable changes to Adaptive Mob AI will be documented in this file.
   - GitHub Actions now runs `./tools/sync_lang_files.ps1` during push and PR builds; in CI it verifies that locale files would not be rewritten and that non-exempt locales do not still look like obvious English fallback content
 
 ### Fixed
+- Double DQN training applies optimizer updates, with persisted model checkpoints and replay experiences.
 - JDT/IDE warning cleanup across Forge AI classes
   - Removed ignored `null`/`unused` suppression noise where safe, including `EnhancedMeleeGoal`
   - Cleaned up `VisualPerception` by removing dead `preferredWeapon` state and replacing warning-prone item checks/counter updates with explicit null-safe logic

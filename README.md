@@ -1,9 +1,9 @@
 # Adaptive Mob AI
 
 **Real machine learning for Minecraft mob behavior.**  
-Mobs use adaptive tactics and optional federated learning. The Double DQN
-training path is experimental: its current batch method calculates errors but
-does not apply optimizer updates. See the [implementation status](docs/IMPLEMENTATION_STATUS.md).
+Mobs use adaptive tactics and optional federated learning. The experimental
+Double DQN training path applies optimizer updates, but in-game convergence
+remains unverified. See the [implementation status](docs/IMPLEMENTATION_STATUS.md).
 
 **Forge and Fabric now live in this repository.** Forge sources remain in `src/`; the Fabric port is in `fabric/`. Both build from the same version in `gradle.properties` and publish separate JARs. See [multi-loader maintenance](docs/MULTI_LOADER.md) for the layout, compatibility, and migration details.
 
@@ -33,7 +33,8 @@ companion synchronization. Without a supported server, the HUD stays hidden.
 ## 🎯 Core Features
 
 ### 🧠 Machine Learning AI
-- **Double DQN (experimental)**: Separate policy/target networks; weight updates are not yet implemented in the batch training path.
+- **Double DQN (experimental)**: Separate policy/target networks with background training and persisted checkpoints.
+- **Persistent genetics**: Individual genomes and bounded tactic-profile breeding pools are saved with the world; see [genetic evolution](docs/FEATURES.md#genetic-evolution).
 - **Real-time adaptation**: Mobs adjust tactics based on combat outcomes  
 - **70+ mob types supported**: All hostile mobs (zombies, skeletons, creepers, endermen, etc.)  
 - **Tier system**: ELITE, VETERAN, and ROOKIE mobs with different skill levels  
@@ -42,7 +43,7 @@ companion synchronization. Without a supported server, the HUD stays hidden.
 ### 🌍 Optional Federated Learning
 - **Global knowledge sharing**: All servers contribute to shared tactics database  
 - **Cloudflare Worker backend**: Zero-config, auto-sync every 5-10 minutes  
-- **Privacy-safe**: Only aggregated tactics (no player data)  
+- **Contributions**: Tactic and episode summaries include a persistent server identifier; see the [Worker setup](cloudflare-worker/README.md) for deployment and authentication.
 - **Graceful offline mode**: Works without federation if network unavailable  
 - **Live status**: https://mca-ai-tactics-api.mc-ai-datcol.workers.dev/status
 

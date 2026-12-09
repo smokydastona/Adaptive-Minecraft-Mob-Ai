@@ -15,7 +15,7 @@ or repository audit is complete.
 | P0-MODEL | UNIT_TESTED | Shared Double DQN applies Adam updates with Double-DQN targets and locked inference; DJL-prefix checkpoints, replay persistence, backup recovery, and behavioral tests passed both loader suites in Actions run 48156854968. Runtime convergence remains. |
 | P0-FEDERATION | UNIT_TESTED | Worker tests cover upload bounds, legacy compatibility, replay rejection, API-key authentication, rate limiting, namespaced aggregation and quality-adjusted confidence. Shared Forge/Fabric clients persist server identities and send replay IDs. Production deployment and in-game runtime remain unverified. |
 | P1-PARITY-PERFORMANCE-CI | NOT_STARTED | Behavioral parity, entity performance, persistence, release and dependency hardening remain. |
-| P2-AGES | UNIT_TESTED | Individual mob genomes and parent lineage persist in entity NBT; bounded per-species breeding pools and generation progress persist in world SavedData. Genome action weights influence ML and rule-based choices. Actions run 48361380782 passed both loader builds and the genetic tests; in-game runtime and federated inheritance remain unverified. |
+| P2-AGES | UNIT_TESTED | Individual mob genomes and parent lineage are stored in entity NBT; bounded breeding pools keyed by normalized tactic profile and generation progress are stored in world SavedData. Genome action weights can influence ML and rule-based choices. Actions run 48361380782 passed both loader builds and the genetic tests; in-game runtime remains unverified and federated genetic inheritance is not implemented. |
 
 Baseline checks: `python3 -m unittest discover -s tests -p 'test_*.py'`
 (8 passed); GitHub Actions run 48139582291 built all four 1.1.230 artifacts.
